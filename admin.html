@@ -32,11 +32,11 @@ dialog{width:min(640px,95vw);max-height:90vh;color:inherit}dialog::backdrop{back
 #rain{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 #entry{position:relative;display:block;width:min(94vw,72vh,720px);min-width:min(94vw,400px);aspect-ratio:760/650;margin:0;container-type:inline-size;isolation:isolate;color:#132b0e;font-family:Georgia,"Times New Roman",serif}
 #entry .frame{position:absolute;width:100%;height:100%;inset:0;z-index:-1;filter:drop-shadow(0 10px 24px #000b)}
-#entry h1{position:absolute;inset:22% 0 auto;font:bold 11.6cqw/1.2 Georgia,"Times New Roman",serif;letter-spacing:-.04em;text-align:center;color:#142d0f}
+#entry h1{position:absolute;inset:25% 0 auto;white-space:nowrap;font:bold 7.8cqw/1.2 Georgia,"Times New Roman",serif;letter-spacing:-.025em;font-variant-emoji:text;text-align:center;color:#142d0f}
 #entry .field,#enter{position:absolute;left:8%;width:84%;border-radius:3cqw}
 #entry .field{top:43%;height:14.5%}
 #secret{display:block;width:100%;height:100%;background:#fffcf0;color:#282817;border:.35cqw solid #998744;padding:0 10% 0 16%;border-radius:inherit;font:5.1cqw Georgia,"Times New Roman",serif;outline-offset:3px;color-scheme:light}
-#secret::placeholder{color:#655f45;opacity:1}
+#secret::placeholder{font-style:italic;color:#655f45;opacity:1}
 #entry .key{position:absolute;left:4%;top:20%;height:60%;pointer-events:none}
 #enter{top:62%;height:17%;background:linear-gradient(#164721,#0a3011);color:#fff4d2;border:.45cqw solid #b79741;box-shadow:inset 0 0 0 1px #fde39a,0 4px 8px #51390b42;font:bold 6.7cqw Georgia,"Times New Roman",serif;padding:0}
 #enter:hover{background:#21582c}
@@ -62,10 +62,10 @@ dialog{width:min(640px,95vw);max-height:90vh;color:inherit}dialog::backdrop{back
 <use href="#plate" transform="translate(11.4 12) scale(.97 .965)" fill="none" stroke="#98823f" stroke-width="2"/>
 <use href="#cross" stroke="#fbefc6" stroke-width="31"/><use href="#cross" stroke="#243119" stroke-width="18"/><use href="#cross" stroke="url(#gilt)" stroke-width="10"/>
 </svg>
-<h1>Нейростарец</h1>
-<div class="field"><input id="secret" type="password" autocomplete="off" placeholder="Вставь ключ старца" aria-label="Вставь ключ старца" required maxlength="1023" spellcheck="false">
+<h1>☦ НЕЙРОСТАРЕЦЪ ☦</h1>
+<div class="field"><input id="secret" type="password" autocomplete="off" placeholder="Вложи ключъ" aria-label="Вложи ключъ" required maxlength="1023" spellcheck="false">
 <svg class="key" viewBox="0 0 60 60" aria-hidden="true"><path fill="#c4a044" stroke="#554811" stroke-width="3" fill-rule="evenodd" d="M30 29A16 16 0 1 1 37 35L31 41L26 40L25 46L20 46L20 51L11 57L4 51Z M49 20A8 8 0 1 0 33 20A8 8 0 1 0 49 20"/></svg></div>
-<button id="enter" type="submit">Войти в Старца</button>
+<button id="enter" type="submit">Вступити въ бесѣду</button>
 <div id="gateError" role="alert"></div>
 <svg class="branch" viewBox="0 0 200 60" fill="#807639" stroke="#6b6030" aria-hidden="true"><g id="sprig"><path d="M100 48Q66 17 9 32" fill="none" stroke-width="2"/><path d="M8 32Q19 19 33 29Q22 38 8 32M49 29Q30 25 29 15Q45 13 49 29M66 31Q51 19 55 10Q68 16 66 31M45 30Q33 45 24 40Q30 28 45 30M73 35Q58 48 48 42Q58 31 73 35M91 41Q73 32 75 20Q89 22 91 41"/></g><use href="#sprig" transform="translate(200 0) scale(-1 1)"/><path d="M100 44Q84 19 100 3Q116 19 100 44M100 43L106 49L100 56L94 49Z"/></svg>
 </form></div>
