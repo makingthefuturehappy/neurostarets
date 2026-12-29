@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Нейростарец · Панель ведущего · v3 · 5.0.0</title>
+<style>
+:root{color-scheme:dark;font:clamp(13px,1.05vw,17px)/1.4 -apple-system,BlinkMacSystemFont,Arial,sans-serif;background:#020604;color:#edf5eb;--mint:#a1efaf;--line:#345344}
+*{box-sizing:border-box}body{margin:auto;max-width:1850px;padding:0 1.25rem 1rem}
+header,.row,h2,label,.stat,footer,summary{display:flex;align-items:center;gap:.7rem}header{padding:1rem 0;border-bottom:1px solid var(--line);margin-bottom:1rem;flex-wrap:wrap}
+h1,h2,h3{font:normal 1.65rem Georgia,serif;color:#f0f7e9;margin:0}h1{font-size:2.1rem}h2{margin-bottom:.8rem}h3{font-size:1.35rem}header b{font:2.4rem Georgia;color:#e0bb68}header span{font:1.25rem Georgia;border-left:1px solid var(--line);padding-left:1rem}
+#connection{margin-left:auto}time,output,.stat span{font-variant-numeric:tabular-nums}time{font-size:1.12rem;padding:0 .6rem}
+main{display:grid;grid-template-columns:1fr 1.06fr 1fr;gap:1rem}article{display:flex;flex-direction:column;gap:.85rem;min-width:0}
+section,.preview,dialog{background:linear-gradient(125deg,#0d1913,#060d0a);border:1px solid var(--line);border-radius:16px;padding:1.22rem;min-width:0}
+button,input,textarea{font:inherit;color:inherit}button,summary{cursor:pointer}button{background:#122219;border:1px solid #41604e;border-radius:10px;padding:.7rem .95rem;transition:.15s;white-space:nowrap}button:hover:not(:disabled),summary:hover{color:#affbbd;border-color:#95d5a5}button:disabled{opacity:.42;cursor:default}
+.primary{background:var(--mint);color:#082011;font-weight:650}.primary:hover:not(:disabled){background:#c9ffd0;color:#061a0c}#stop{background:#502722;border-color:#874239;color:#ffb5a6}
+.row>*{flex:1;min-width:0}.row button{padding-inline:.4rem}small,footer,.muted{color:#9baea2;font-size:.86rem}footer{margin-top:1rem;flex-wrap:wrap}footer small{margin-right:auto}
+.preview{position:relative;padding:0;overflow:hidden;background:#000;aspect-ratio:1.6}.preview img{height:100%;width:100%;object-fit:cover}.preview em{position:absolute;bottom:.8rem;left:.8rem;background:#030a05e8;border:1px solid #437d4c;border-radius:22px;padding:.34rem .8rem;font-style:normal}
+.ok,.selected,output,strong{color:var(--mint)}.ok:before,#state:before{content:"";display:inline-block;width:.55em;height:.55em;background:#78f18e;box-shadow:0 0 8px #61f67880;border-radius:50%;margin-right:.5rem}#state:before{background:currentColor}#state{color:#d8e6d9}#state:before{box-shadow:none}.modes button[data-mode]:before{display:inline-block;width:1.75rem;color:#a6dcb1;font-size:1.12em}.modes button[data-mode=conversation]:before{content:"◯"}.modes button[data-mode=predictions]:before{content:"✧"}.modes button[data-mode=coalitions]:before{content:"⚭"}
+#state[data-talk=true]{color:#87ff9e}.preview:has([data-talk=true]) img{filter:brightness(1.2)}
+.modes{flex:1;display:grid;gap:.55rem;align-content:start}.modes button{text-align:left;font-weight:550;padding:.88rem 1rem}.modes button.selected{border-color:var(--mint);background:#143323}.selected:after{content:"✓";float:right}
+#edit{margin-top:.35rem;background:transparent}#edit:after{content:"›";float:right}
+label{display:grid;grid-template-columns:minmax(8.7rem,1fr) 1.2fr 3.3rem;min-height:3.05rem}output{text-align:right}input[type=range]{appearance:none;width:100%;height:5px;border-radius:6px;margin:0;background:linear-gradient(to right,var(--mint) var(--p),#324f40 var(--p));cursor:pointer}input[type=range]::-webkit-slider-thumb{appearance:none;width:16px;height:16px;background:var(--mint);border-radius:50%;box-shadow:0 0 0 2px #12281b}
+hr{border:none;border-top:1px solid var(--line);margin:1rem 0}summary{justify-content:space-between;padding:.65rem 0;list-style:none}summary:after{content:"⌄"}details[open] summary:after{content:"⌃"}details{border-top:1px solid var(--line);margin-top:.65rem}
+.stat{justify-content:space-between;padding:.42rem 0}.stat span{text-align:right;max-width:63%;overflow-wrap:anywhere}.stat+.stat{border-top:1px solid #ffffff0d}meter{width:26%;accent-color:var(--mint)}
+#message{font-size:.92rem;color:#e4cc90;overflow-wrap:anywhere;margin:.6rem 0}.chat{flex:1;display:flex;flex-direction:column}#history{height:8.4rem;flex:1 0 8.4rem;overflow:auto;max-height:14rem;overflow-wrap:anywhere}#history p{margin:0 0 .6rem}#history strong{display:block;font-size:.88rem}form{display:flex;gap:.45rem;margin-top:.7rem}input[type=text],textarea{border-radius:9px;border:1px solid var(--line);background:#030906;padding:.7rem;min-width:0;flex:1}
+dialog{width:min(640px,95vw);max-height:90vh;color:inherit}dialog::backdrop{background:#000b}textarea{display:block;width:100%;margin:.5rem 0 1rem;resize:vertical}#reset{margin-left:auto;font:1.2rem system-ui;padding:.25rem .65rem}#expense small{display:block;margin-top:.4rem}
+@media(min-width:1051px) and (max-height:850px){section{padding:.85rem 1rem}header{padding:.65rem 0;margin-bottom:.7rem}main,article{gap:.65rem}label{min-height:2.75rem}h2{margin-bottom:.4rem}.stat{padding:.3rem 0}.preview{aspect-ratio:1.82}hr{margin:.75rem 0}.modes button{padding:.7rem 1rem}}
+@media(max-width:1050px){main{grid-template-columns:1fr 1fr}article:last-child{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr}header span{display:none}}@media(max-width:700px){main,article:last-child{display:flex;flex-direction:column}#connection{margin-left:0}h1{font-size:1.7rem}header span{display:none}}
+#auth label{display:flex;align-items:center;gap:.45rem;min-height:2rem}#remember{width:auto}#revision{display:block}#auth{padding-bottom:.65rem;margin-bottom:.3rem;border-bottom:1px solid var(--line)}
+#secret{background:#020904;border:1px solid #41604e;border-radius:9px;padding:.7rem;flex:1.35}
+#keyStatus{display:block;margin-top:.4rem}#keyFile{flex:1}
+</style></head>
+<body>
+<header><b>☦︎</b><h1>Нейростарец</h1><span>Панель ведущего</span><div id="connection">Сцена не подключена</div><time id="clock">00:00:00</time><button id="access">Обновить MD-файлы</button><button id="open">Запустить нейростарца ↗</button></header>
+<main><article>
+<div class="preview"><img src="images/portrait.png" alt="Нейростарец"><em id="state">Ожидание</em></div>
+<div class="row"><button id="start" class="primary">▶ Начать</button><button id="repeat">↻ Повторить</button><button id="stop">■ Стоп</button></div>
+<section class="modes"><h2>Режим</h2><button data-mode="conversation">Беседа</button><button data-mode="predictions">Предсказания</button><button data-mode="coalitions">Коалиции</button><button id="edit">Голосовые команды</button></section>
+</article><article>
+<section><h2>Звук <button id="reset" title="Сбросить настройки звука и взгляда" aria-label="Сбросить настройки звука и взгляда">↺</button></h2><div id="sound"></div><hr><h3>Балалайка</h3><small>От громкости фона</small><div id="music"></div></section>
+<section style="flex:1"><h2>Взгляд</h2><div id="eyes"></div><hr><h3>Прищур</h3><div id="focus"></div></section>
+</article><article>
+<section><h2>Диагностика</h2>
+<div id="auth"><div class="row"><input id="secret" type="password" autocomplete="off" placeholder="API-ключ ElevenLabs" aria-label="API-ключ ElevenLabs"><button id="keyFile">Забыть ключ</button></div>
+<label><input type="checkbox" id="remember"> Запомнить ключ на этом устройстве</label>
+<small id="keyStatus">Введите ключ для сеанса.</small><small id="revision" role="status"></small></div>
+<div class="stat">Микрофон <meter id="meter" min="0" max="1"></meter><span id="mic"></span></div>
+<div class="stat">Интернет<span id="net"></span></div><div class="stat">ElevenLabs<span id="agent"></span></div><div class="stat">Аудио и данные<span id="files"></span></div>
+<div id="message" role="status"></div><div class="row"><button id="check">Проверить связь</button><button id="test">Проверить звук</button></div></section>
+<section class="chat"><h2>Разговор</h2><div id="history"></div><form id="form"><input type="text" id="question" placeholder="Ввести вопрос" aria-label="Вопрос Старцу" maxlength="1500" required><button id="send" aria-label="Отправить">➤</button></form></section>
+<section id="expense"><h2>Расход за сеанс</h2><div class="stat">Токены<span id="tokens">—</span></div><div class="stat">Кредиты<span id="credits">—</span></div><div class="stat">Стоимость<span id="usd">—</span></div><small id="estimate"></small>
+<details><summary>Подробности</summary><div class="stat">Входные<span id="input"></span></div><div class="stat">Выходные<span id="output"></span></div><div class="stat">Запросы синтеза<span id="tts"></span></div><small>Счётчик токенов относится к диалогу. Отдельный синтез речи оплачивается дополнительно.</small></details></section>
+</article></main>
+<footer><small>Версия v3 · 5.0.0</small><button id="export">Скачать настройки</button><button id="journal">Скачать журнал</button></footer>
+<dialog id="commands"><h2>Голосовые команды</h2><p>Одна команда в строке. Изменения действуют до обновления файлов проекта.</p><div id="fields"></div><p id="invalid" role="alert"></p><div class="row"><button id="cancel">Отмена</button><button id="apply" class="primary">Применить</button></div></dialog>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const defaults={},sliders={},modes=[...document.querySelectorAll("[data-mode]")];
+let scene=null,data={},seen=0,lastLog="",lastEdit=0,waitingLog=false;
+let project=null,projectSent=false,reading=false,accessMessage="";
+let link=crypto.randomUUID(),reopen=false;
+try{reopen=!!sessionStorage.getItem("elder-link");link=sessionStorage.getItem("elder-link")||link;sessionStorage.setItem("elder-link",link)}catch{}
+let accessKey=null;
+const storeName="neurostarets.v3.key";
+function applyKey(){
+ const key=$("secret").value.trim();
+ accessKey=key?new File([JSON.stringify({elevenlabs_api_key:key})],"keys.json"):null;
+ projectSent=false;
+ $("keyStatus").textContent=key?"Ключ введён для сеанса.":"Введите API-ключ ElevenLabs.";
+ try{
+  if(key&&$("remember").checked){
+   localStorage.setItem(storeName,key);
+   $("keyStatus").textContent="Ключ сохранён в браузере. Используйте только личное устройство.";
+  }else localStorage.removeItem(storeName);
+ }catch{$("keyStatus").textContent="Хранилище браузера недоступно. Проверьте настройки сайта."}
+ if(!key&&connected())send("forget");
+ if(!key)accessMessage="Введите ключ ElevenLabs.";
+ deliver();render();
+}
+$("secret").onchange=applyKey;
+$("remember").onchange=applyKey;
+$("keyFile").onclick=()=>{$("secret").value="";$("remember").checked=false;applyKey()};
+
+const connected=()=>scene&&!scene.closed&&Date.now()-seen<3000;
+function send(action,value){if(scene&&!scene.closed)scene.postMessage({link,action,value},location.origin)}
+
+function deliver(){
+ if(!project||projectSent||!connected()||data.busy||data.loading)return;
+ const payload=project.slice(),key=accessKey;
+
+ if(!key){accessMessage="Укажите ключ ElevenLabs в блоке «Диагностика».";return}
+ payload.push({path:"project/keys/keys.json",file:key});
+ projectSent=true;send("project",payload);
+
+ accessMessage="";
+}
+const md=["heroes.md","coalitions.md","scenario.md","persona.md","style_speech.md"];
+const sounds=["background","introduction","fallback-reply","balalaika1","balalaika2","balalaika3"];
+async function fetchFile(path){
+ const r=await fetch("./"+path,{cache:path.startsWith("knowledge/")?"no-store":"default",redirect:"error",signal:AbortSignal.timeout(45000)});
+ if(!r.ok||r.headers.get("content-type")?.includes("text/html"))throw Error(path+" · HTTP "+r.status);
+ const blob=await r.blob();
+ if(!blob.size)throw Error("Пустой файл "+path);
+ return {path:"project/"+path,file:new File([blob],path.split("/").pop(),{type:blob.type})};
+}
+async function autoLoad(){
+ if(reading)return;
+ reading=true;accessMessage="Загрузка файлов сайта…";render();
+ try{
+  const [docs,audio]=await Promise.all([Promise.all(md.map(n=>fetchFile("knowledge/"+n))),
+   project?project.filter(x=>x.path.startsWith("project/sounds/")):Promise.all(sounds.map(n=>fetchFile("sounds/"+n+".mp3")))]);
+  project=[...docs,...audio];accessMessage="";
+  $("revision").textContent=" Markdown получен в "+new Date().toLocaleTimeString("ru-RU");
+  if(connected()&&projectSent&&data.ready)send("markdown",docs);
+  else {projectSent=false;deliver()}
+ }catch(e){accessMessage="Ошибка загрузки. "+e.message}
+ finally{reading=false;render()}
+}
+$("access").onclick=autoLoad;
+
+$("open").onclick=()=>{
+ if(scene&&!scene.closed){scene.focus();send("hello");if(!data.ready&&!data.loading&&!reading)void autoLoad();return}
+ const url=new URL("index.html#"+link,location.href).href;
+ scene=window.open(reopen?"":url,"elder-"+link);
+ if(!scene){$("message").textContent="Разрешите Chrome открывать окно сцены.";return}
+ if(reopen)try{if(scene.location.href==="about:blank")scene.location.href=url}catch{}
+ reopen=false;data={};seen=0;projectSent=false;
+ send("hello");scene.focus();if(!project)void autoLoad();
+};
+function setSlider(key,n){
+ const el=sliders[key];el.value=n;el.style.setProperty("--p",100*(n-el.min)/(el.max-el.min)+"%");
+ el.nextElementSibling.textContent=(el.step==="1"?n+"%":Number(n).toLocaleString("ru-RU")+"×");
+}
+function slider(group,key,text,n,min=0,max=100,step=1){
+ const label=document.createElement("label"),el=document.createElement("input");
+ el.type="range";Object.assign(el,{min,max,step});sliders[key]=el;defaults[key]=n;
+ label.append(text,el,document.createElement("output"));$(group).append(label);setSlider(key,n);
+ el.oninput=()=>{lastEdit=Date.now();setSlider(key,+el.value);send("mix",{[key]:+el.value})};
+}
+slider("sound","voice","Голос старца",100);slider("sound","ambient","Основной фон",55);
+for(const [k,l,n] of [["speaking","Говорит",55],["idle","Молчит",5],["thinking","Размышляет",10],["interrupt","Перебивают",10]])slider("music",k,l,n);
+for(const [k,l] of [["speed","Скорость движения"],["frequency","Частота смены"],["squint","Частота"],["duration","Длительность"],["intensity","Интенсивность"]])slider(["speed","frequency"].includes(k)?"eyes":"focus",k,l,1,k==="intensity"?0:.25,k==="intensity"?1.5:2,.05);
+$("reset").onclick=()=>{lastEdit=Date.now();for(const k in defaults)setSlider(k,defaults[k]);send("mix",defaults)};
+function save(file,obj){
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:"application/json"}));a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+}
+$("export").onclick=()=>save("settings.json",{settings:data.settings,voice_commands:data.commands});
+$("journal").onclick=()=>{waitingLog=true;send("log")};
+$("start").onclick=()=>send(data.busy?"pause":"start");
+for(const k of ["repeat","stop","check","test"])$(k).onclick=()=>send(k);
+for(const b of modes)b.onclick=()=>send("mode",b.dataset.mode);
+$("form").onsubmit=e=>{e.preventDefault();if(connected()&&data.live&&!data.paused){send("text",$("question").value);$("question").value=""}};
+$("edit").onclick=()=>{
+ $("fields").replaceChildren();$("invalid").textContent="";
+ for(const b of modes){
+  const area=document.createElement("textarea");area.id="cmd-"+b.dataset.mode;area.rows=4;area.value=data.commands[b.dataset.mode].join("\n");area.setAttribute("aria-label",b.textContent);
+  $("fields").append(b.textContent,area);
+ }
+ $("commands").showModal();
+};
+$("cancel").onclick=()=>$("commands").close();
+$("apply").onclick=()=>{
+ const result={},used=new Set();
+ for(const b of modes){
+  const k=b.dataset.mode;result[k]=$("cmd-"+k).value.split("\n").map(x=>x.trim()).filter(Boolean);
+  if(!result[k].length){$("invalid").textContent="Оставьте хотя бы одну фразу для каждого режима.";return}
+  for(const x of result[k]){
+    const norm=x.toLowerCase().replace(/ё/g,"е").replace(/[^а-яa-z0-9]+/g," ").trim();
+    if(!norm||used.has(norm)){$("invalid").textContent="Проверьте фразу «"+x+"». Нужны уникальные команды.";return}
+    used.add(norm);
+  }
+ }
+ if(!connected())return;
+ send("commands",result);$("commands").close();
+};
+function status(k,text,ok){if($(k).textContent!==(text||"—"))$(k).textContent=text||"—";$(k).classList.toggle("ok",!!ok)}
+function render(){
+ const d=data,on=!!connected(),live=on&&d.live&&!d.paused;
+ status("connection",on?"Сцена подключена":"Сцена не подключена",on);
+ $("open").textContent="Запустить нейростарца ↗";
+ $("state").textContent=on?(d.state||"Ожидание")+(d.step?" · "+d.step:""):"Ожидание";
+ $("state").dataset.talk=on&&d.state==="Говорит";
+ $("clock").textContent=new Date((d.seconds||0)*1000).toISOString().slice(11,19);
+ $("start").textContent=d.busy?(d.paused?"▶ Продолжить":"Ⅱ Пауза"):"▶ Начать";
+ $("start").disabled=!on||!d.ready||d.busy&&!d.live;
+ $("stop").disabled=!on||!d.busy;$("repeat").disabled=!live||!d.repeat;
+ $("send").disabled=$("question").disabled=!live;
+ $("check").disabled=!on;$("test").disabled=!on||!d.ready||d.busy;
+ $("edit").disabled=$("export").disabled=!on||!d.ready;$("journal").disabled=!on;
+ $("reset").disabled=!on;
+ $("remember").disabled=$("keyFile").disabled=$("secret").disabled=!!(on&&(d.busy||d.loading));
+ $("access").disabled=reading||!!(on&&d.loading);
+ $("access").textContent=reading?"Читаю файлы…":"Обновить MD-файлы";
+ if(on&&d.mdStatus)$("revision").textContent=d.mdStatus;
+
+ for(const b of modes){b.disabled=!live;b.classList.toggle("selected",!!(on&&d.live&&d.mode===b.dataset.mode))}
+ for(const k in sliders){sliders[k].disabled=!on;if(on&&Date.now()-lastEdit>500&&Number(sliders[k].value)!==d.settings[k])setSlider(k,d.settings[k])}
+ status("mic",on?(d.paused?"Пауза":d.mic?"Активен":d.checkMic):"",on&&!d.paused&&(d.mic||d.checkMic==="Доступ разрешён"));
+ $("meter").value=on?Math.min(1,d.level*5):0;
+ status("net",on?(d.online?"В сети":"Нет сети"):"",on&&d.online);
+ status("agent",on?(d.live?"Подключён":d.probe||"Не проверено"):"",on&&(d.live||d.probe==="Доступ разрешён"));
+ status("files",on?(d.ready?d.files+" аудио · данные ✓":d.progress):"",on&&d.ready);
+ $("message").textContent=accessMessage||(on?d.note||(d.live&&d.probe&&d.probe!=="Доступ разрешён"?d.probe:"")||(!d.ready?"Проверьте ключ и загрузку файлов.":d.paused?"Микрофон выключен. Соединение остаётся платным.":""):scene&&!scene.closed?"Ожидаю связь со сценой…":"Запустите Нейростарца.");
+ const key=d.log||lastLog;
+ if(key!==lastLog){
+  lastLog=key;$("history").replaceChildren();
+  for(const [role,line] of d.log||[]){
+   const p=document.createElement("p"),b=document.createElement("strong");b.textContent=role==="Вы"?"Гость":role;
+   p.append(b,line);$("history").append(p);
+  }
+  $("history").scrollTop=$("history").scrollHeight;
+ }
+ for(const k of ["input","output","tokens","credits","usd","tts"]){
+   const n=k==="tts"?d.tts:d.usage?.[k];
+   $(k).textContent=Number.isFinite(n)?(k==="usd"?"$":"")+n.toLocaleString("ru-RU",{maximumFractionDigits:5}):"Нет данных";
+ }
+ const approx=Math.ceil((d.log||[]).reduce((n,[,line])=>n+line.length,0)/3);
+ $("estimate").textContent=d.busy?(approx?"≈ "+approx.toLocaleString("ru-RU")+" токенов видимого текста · без контекста":"Итог ElevenLabs после остановки"):d.pending?"Ожидается отчёт ElevenLabs":"";
+}
+addEventListener("message",e=>{
+ if(scene&&e.source===scene&&e.data?.hello&&e.data.link===link&&(e.origin===location.origin)){
+   projectSent=false;seen=0;send("sync");return;
+ }
+ if(!scene&&reopen&&e.data?.hello&&e.data.link===link&&(e.origin===location.origin)){
+   scene=e.source;reopen=false;send("sync");if(!project)void autoLoad();return;
+ }
+ if(e.source!==scene||!scene||e.data?.link!==link||!(e.origin===location.origin)||!e.data.data?.settings)return;
+ const incoming=e.data.data;
+ if(!incoming.log)incoming.log=data.log||[];
+ data=incoming;seen=Date.now();deliver();render();
+ if(waitingLog&&data.history){
+   waitingLog=false;
+   save("session.json",{seconds:data.seconds,usage:data.usage,tts:data.tts,events:data.history.map(([role],i)=>({number:i+1,speaker:role==="Вы"?"guest":"elder"}))});
+ }
+});
+setInterval(()=>{send("hello");if(!connected())render()},1000);render();
+try{const saved=localStorage.getItem(storeName);if(saved){$("remember").checked=true;$("secret").value=saved;applyKey()}}catch{}
+void autoLoad();
+</script></body></html>
