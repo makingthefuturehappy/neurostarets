@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://api.elevenlabs.io wss://api.elevenlabs.io; base-uri 'none'; form-action 'none';">
-<title>Нейростарец · v3 · 5.0.0</title>
+<title>Нейростарец · v3 · 5.0.1</title>
 <style>
 :root{color-scheme:dark;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#000;color:#e5eee4}
 *{box-sizing:border-box}body{margin:0;overflow:hidden} [hidden]{display:none!important}
@@ -62,7 +62,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
 <canvas id="rain" aria-hidden="true"></canvas><div class="art"><div id="ring"></div><img id="portrait" src="images/portrait.png" alt="Нейростарец в очках с длинной бородой и зелёным цифровым нимбом"><canvas id="gaze" width="300" height="100" aria-hidden="true"></canvas><canvas id="facialHair" width="512" height="500" aria-hidden="true" hidden></canvas><div id="halo"><div id="shine"></div><div id="orbit"></div></div></div>
 <div id="veil"></div>
 <div id="ui">
-<header><h1>Нейростарец</h1><div id="build">Версия v3 · 5.0.0</div></header>
+<header><h1>Нейростарец</h1><div id="build">Версия v3 · 5.0.1</div></header>
 <div id="bar">
 <p id="notice" role="alert" hidden></p><p id="warning" role="alert" hidden></p>
 <section id="boot" aria-label="Подготовка разговора">
@@ -293,6 +293,21 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     }
     return finish(root,"");
   }
+  const faqKey=v=>normalize(v.replace(/\+/g," плюс ").replace(/\b2\b/g,"два")).replace(/(?:^| )(?:ну|пожалуйста|старец|нейростарец|скажи|скажите|подскажи)(?= |$)/g," ").replace(/ +/g," ").trim();
+  function parseFaq(text){
+    return text.split(/^## +/m).slice(1).map(block=>{
+      const lines=block.trim().split(/\r?\n/),question=lines.shift();
+      const answer=lines.join("\n").match(/^### +Ответ\s*\n([\s\S]*)$/m)?.[1]?.trim();
+      const aliases=lines.join("\n").split(/^### +Ответ/m)[0].split("\n").filter(l=>/^\s*- /.test(l)).map(l=>l.replace(/^\s*- /,""));
+      if(!answer||!faqKey(question))throw Error("Проверьте раздел FAQ: "+question);
+      return {keys:[question,...aliases].map(faqKey).filter(Boolean),answer};
+    });
+  }
+  function findFaq(entries,message){
+    const key=faqKey(message);
+    const matches=entries.filter(e=>e.keys.includes(key));
+    return matches.length===1?matches[0].answer:null;
+  }
   async function loadGame(files){
     async function readText(name){
       const f=files.find(x=>x.webkitRelativePath?.split("/").slice(1).join("/")==="knowledge/"+name);
@@ -301,6 +316,8 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     }
     const heroes=parseHeroesMarkdown(await readText("heroes.md")),cfg=parseConfigMarkdown(await readText("scenario.md"));
     const coalitions=parseCoalitionsMarkdown(await readText("coalitions.md"));
+    const faqFile=files.find(x=>x.webkitRelativePath?.split("/").slice(1).join("/")==="knowledge/faq.md");
+    const faq=faqFile?parseFaq(await faqFile.text()):[];
     if(typeof cfg.coalition_closing_text!=="string"||!cfg.coalition_closing_text.trim())throw Error("Проверьте coalition_closing_text в scenario.md.");
     const roles=heroes.filter(h=>!h.is_neurostarets&&h.enabled_by_default!==false);
     if(!roles.length||roles.some(h=>typeof h.prediction!=="string"||!h.prediction.trim()||!h.display_name))throw Error("Проверьте имена и предсказания в knowledge/heroes.md.");
@@ -319,7 +336,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     const {voice_id,model_id,stability,similarity_boost,speed}=cfg.elevenlabs?.voice_settings||{};
     if(typeof voice_id!=="string"||!/^[A-Za-z0-9_-]+$/.test(voice_id)||voice_id!==cfg.elevenlabs?.voice_id||typeof model_id!=="string"||![stability,similarity_boost,speed].every(Number.isFinite))throw Error("Проверьте голос в scenario.md.");
     game={commands:cfg.voice_commands,voice_id,model_id,voice_settings:{stability,similarity_boost,speed},roles:roles.map(h=>({...h,names:[h.display_name,...(rules.aliases[h.hero_id]||[])].map(normalize).filter(Boolean)})),
-      rules,ask:commands("predictions"),back:commands("conversation"),coalitionCommands:commands("coalitions"),coalitions,coalitionClosing:cfg.coalition_closing_text,cache:new Map()};
+      rules,ask:commands("predictions"),back:commands("conversation"),coalitionCommands:commands("coalitions"),coalitions,faq,coalitionClosing:cfg.coalition_closing_text,cache:new Map()};
   }
   async function sayLocal(s,text,isPrediction=false,afterPlayback=null){
     stopOutput(s);s.ignoreCloud=true;s.currentLabel="listen";s.sawPlayback=false;
@@ -720,6 +737,8 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
             append("Вы",message);diag.transcriptCount++;lastUserTranscriptTime=performance.now();
             if(s.speechJob)stopOutput(s);
             if(routePrediction(s,message))break;
+            const faqAnswer=s.mode==="conversation"&&!s.waiting&&s.metadata?findFaq(game?.faq||[],message):null;
+            if(faqAnswer){void sayLocal(s,faqAnswer);break;}
             finishMode(s);
             if(!s.introduced && asksIntroduction(message) && introduce(s))break;
             // Keep cloud speech suppressed until the guest actually takes a new turn.
