@@ -31,7 +31,7 @@ dialog{width:min(640px,95vw);max-height:90vh;color:inherit}dialog::backdrop{back
 #keyStatus{display:block;margin-top:.4rem}#keyFile{flex:1}
 </style></head>
 <body>
-<header><b>☦︎</b><h1>Нейростарец</h1><span>Панель ведущего</span><div id="connection">Сцена не подключена</div><time id="clock">00:00:00</time><button id="access">Обновить MD-файлы</button><button id="open">Запустить нейростарца ↗</button></header>
+<header><b>☦︎</b><h1>Нейростарец</h1><span>Панель ведущего</span><div id="connection">Сцена не подключена</div><time id="clock">00:00:00</time><button id="open">Запустить нейростарца ↗</button></header>
 <main><article>
 <div class="preview"><img src="images/portrait.png" alt="Нейростарец"><em id="state">Ожидание</em></div>
 <div class="row"><button id="start" class="primary">▶ Начать</button><button id="repeat">↻ Повторить</button><button id="stop">■ Стоп</button></div>
@@ -87,7 +87,7 @@ const connected=()=>scene&&!scene.closed&&Date.now()-seen<3000;
 function send(action,value){if(scene&&!scene.closed)scene.postMessage({link,action,value},location.origin)}
 
 function deliver(){
- if(!project||projectSent||!connected()||data.busy||data.loading)return;
+ if(reading||!project||projectSent||!connected()||data.busy||data.loading)return;
  const payload=project.slice(),key=accessKey;
 
  if(!key){accessMessage="Укажите ключ ElevenLabs в блоке «Диагностика».";return}
@@ -114,20 +114,19 @@ async function autoLoad(){
   project=[...docs,...audio];accessMessage="";
   $("revision").textContent=" Markdown получен в "+new Date().toLocaleTimeString("ru-RU");
   if(connected()&&projectSent&&data.ready)send("markdown",docs);
-  else {projectSent=false;deliver()}
+  else projectSent=false;
  }catch(e){accessMessage="Ошибка загрузки. "+e.message}
- finally{reading=false;render()}
+ finally{reading=false;deliver();render()}
 }
-$("access").onclick=autoLoad;
 
 $("open").onclick=()=>{
- if(scene&&!scene.closed){scene.focus();send("hello");if(!data.ready&&!data.loading&&!reading)void autoLoad();return}
+ if(scene&&!scene.closed){scene.focus();send("hello");void autoLoad();return}
  const url=new URL("index.html#"+link,location.href).href;
  scene=window.open(reopen?"":url,"elder-"+link);
  if(!scene){$("message").textContent="Разрешите Chrome открывать окно сцены.";return}
  if(reopen)try{if(scene.location.href==="about:blank")scene.location.href=url}catch{}
  reopen=false;data={};seen=0;projectSent=false;
- send("hello");scene.focus();if(!project)void autoLoad();
+ send("hello");scene.focus();void autoLoad();
 };
 function setSlider(key,n){
  const el=sliders[key];el.value=n;el.style.setProperty("--p",100*(n-el.min)/(el.max-el.min)+"%");
@@ -179,20 +178,19 @@ function status(k,text,ok){if($(k).textContent!==(text||"—"))$(k).textContent=
 function render(){
  const d=data,on=!!connected(),live=on&&d.live&&!d.paused;
  status("connection",on?"Сцена подключена":"Сцена не подключена",on);
- $("open").textContent="Запустить нейростарца ↗";
+ $("open").disabled=reading||!!(on&&d.loading);
+ $("open").textContent=reading?"Загрузка файлов…":"Запустить нейростарца ↗";
  $("state").textContent=on?(d.state||"Ожидание")+(d.step?" · "+d.step:""):"Ожидание";
  $("state").dataset.talk=on&&d.state==="Говорит";
  $("clock").textContent=new Date((d.seconds||0)*1000).toISOString().slice(11,19);
  $("start").textContent=d.busy?(d.paused?"▶ Продолжить":"Ⅱ Пауза"):"▶ Начать";
- $("start").disabled=!on||!d.ready||d.busy&&!d.live;
+ $("start").disabled=reading&&!d.busy||!on||!d.ready||d.busy&&!d.live;
  $("stop").disabled=!on||!d.busy;$("repeat").disabled=!live||!d.repeat;
  $("send").disabled=$("question").disabled=!live;
- $("check").disabled=!on;$("test").disabled=!on||!d.ready||d.busy;
+ $("check").disabled=!on;$("test").disabled=reading&&!d.busy||!on||!d.ready||d.busy;
  $("edit").disabled=$("export").disabled=!on||!d.ready;$("journal").disabled=!on;
  $("reset").disabled=!on;
  $("remember").disabled=$("keyFile").disabled=$("secret").disabled=!!(on&&(d.busy||d.loading));
- $("access").disabled=reading||!!(on&&d.loading);
- $("access").textContent=reading?"Читаю файлы…":"Обновить MD-файлы";
  if(on&&d.mdStatus)$("revision").textContent=d.mdStatus;
 
  for(const b of modes){b.disabled=!live;b.classList.toggle("selected",!!(on&&d.live&&d.mode===b.dataset.mode))}
