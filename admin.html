@@ -2,7 +2,7 @@
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
-<title>Нейростарец · Панель ведущего · v3 · 5.0.1</title>
+<title>Нейростарец · Панель ведущего · v3 · 5.0.2</title>
 <style>
 :root{color-scheme:dark;font:clamp(13px,1.05vw,17px)/1.4 -apple-system,BlinkMacSystemFont,Arial,sans-serif;background:#020604;color:#edf5eb;--mint:#a1efaf;--line:#345344}
 *{box-sizing:border-box}body{margin:auto;max-width:1850px;padding:0 1.25rem 1rem}
@@ -51,7 +51,7 @@ dialog{width:min(640px,95vw);max-height:90vh;color:inherit}dialog::backdrop{back
 <section id="expense"><h2>Расход за сеанс</h2><div class="stat">Токены<span id="tokens">—</span></div><div class="stat">Кредиты<span id="credits">—</span></div><div class="stat">Стоимость<span id="usd">—</span></div><small id="estimate"></small>
 <details><summary>Подробности</summary><div class="stat">Входные<span id="input"></span></div><div class="stat">Выходные<span id="output"></span></div><div class="stat">Запросы синтеза<span id="tts"></span></div><small>Счётчик токенов относится к диалогу. Отдельный синтез речи оплачивается дополнительно.</small></details></section>
 </article></main>
-<footer><small>Версия v3 · 5.0.1</small><button id="export">Скачать настройки</button><button id="journal">Скачать журнал</button></footer>
+<footer><small>Версия v3 · 5.0.2</small><button id="export">Скачать настройки</button><button id="journal">Скачать журнал</button></footer>
 <dialog id="commands"><h2>Голосовые команды</h2><p>Одна команда в строке. Изменения действуют до обновления файлов проекта.</p><div id="fields"></div><p id="invalid" role="alert"></p><div class="row"><button id="cancel">Отмена</button><button id="apply" class="primary">Применить</button></div></dialog>
 
 <script>
@@ -121,7 +121,7 @@ async function autoLoad(){
 
 $("open").onclick=()=>{
  if(scene&&!scene.closed){scene.focus();send("hello");void autoLoad();return}
- const url=new URL("index.html#"+link,location.href).href;
+ const url=new URL("index.html?v=5.0.2#"+link,location.href).href;
  scene=window.open(reopen?"":url,"elder-"+link);
  if(!scene){$("message").textContent="Разрешите Chrome открывать окно сцены.";return}
  if(reopen)try{if(scene.location.href==="about:blank")scene.location.href=url}catch{}
@@ -191,7 +191,7 @@ function render(){
  $("edit").disabled=$("export").disabled=!on||!d.ready;$("journal").disabled=!on;
  $("reset").disabled=!on;
  $("remember").disabled=$("keyFile").disabled=$("secret").disabled=!!(on&&(d.busy||d.loading));
- if(on&&d.mdStatus)$("revision").textContent=d.mdStatus;
+ if(on)$("revision").textContent=(d.mdStatus||"Данные сцены")+" · FAQ: "+(d.faqCount??0)+" · "+(d.faqResult||"Ожидание");
 
  for(const b of modes){b.disabled=!live;b.classList.toggle("selected",!!(on&&d.live&&d.mode===b.dataset.mode))}
  for(const k in sliders){sliders[k].disabled=!on;if(on&&Date.now()-lastEdit>500&&Number(sliders[k].value)!==d.settings[k])setSlider(k,d.settings[k])}

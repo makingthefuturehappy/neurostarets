@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://api.elevenlabs.io wss://api.elevenlabs.io; base-uri 'none'; form-action 'none';">
-<title>Нейростарец · v3 · 5.0.1</title>
+<title>Нейростарец · v3 · 5.0.2</title>
 <style>
 :root{color-scheme:dark;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#000;color:#e5eee4}
 *{box-sizing:border-box}body{margin:0;overflow:hidden} [hidden]{display:none!important}
@@ -62,7 +62,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
 <canvas id="rain" aria-hidden="true"></canvas><div class="art"><div id="ring"></div><img id="portrait" src="images/portrait.png" alt="Нейростарец в очках с длинной бородой и зелёным цифровым нимбом"><canvas id="gaze" width="300" height="100" aria-hidden="true"></canvas><canvas id="facialHair" width="512" height="500" aria-hidden="true" hidden></canvas><div id="halo"><div id="shine"></div><div id="orbit"></div></div></div>
 <div id="veil"></div>
 <div id="ui">
-<header><h1>Нейростарец</h1><div id="build">Версия v3 · 5.0.1</div></header>
+<header><h1>Нейростарец</h1><div id="build">Версия v3 · 5.0.2</div></header>
 <div id="bar">
 <p id="notice" role="alert" hidden></p><p id="warning" role="alert" hidden></p>
 <section id="boot" aria-label="Подготовка разговора">
@@ -293,7 +293,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     }
     return finish(root,"");
   }
-  const faqKey=v=>normalize(v.replace(/\+/g," плюс ").replace(/\b2\b/g,"два")).replace(/(?:^| )(?:ну|пожалуйста|старец|нейростарец|скажи|скажите|подскажи)(?= |$)/g," ").replace(/ +/g," ").trim();
+  const faqKey=v=>normalize(v.replace(/\+/g," плюс ").replace(/\b2\b/g,"два")).replace(/(?:^| )(?:ну|пожалуйста|старец|нейростарец|скажи|скажите|подскажи)(?= |$)/g," ").replace(/^(?:а|и) +/,"").replace(/ +/g," ").trim();
   function parseFaq(text){
     return text.split(/^## +/m).slice(1).map(block=>{
       const lines=block.trim().split(/\r?\n/),question=lines.shift();
@@ -317,7 +317,8 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     const heroes=parseHeroesMarkdown(await readText("heroes.md")),cfg=parseConfigMarkdown(await readText("scenario.md"));
     const coalitions=parseCoalitionsMarkdown(await readText("coalitions.md"));
     const faqFile=files.find(x=>x.webkitRelativePath?.split("/").slice(1).join("/")==="knowledge/faq.md");
-    const faq=faqFile?parseFaq(await faqFile.text()):[];
+    if(!faqFile)throw Error("Не найден knowledge/faq.md");
+    const faq=parseFaq(await faqFile.text());
     if(typeof cfg.coalition_closing_text!=="string"||!cfg.coalition_closing_text.trim())throw Error("Проверьте coalition_closing_text в scenario.md.");
     const roles=heroes.filter(h=>!h.is_neurostarets&&h.enabled_by_default!==false);
     if(!roles.length||roles.some(h=>typeof h.prediction!=="string"||!h.prediction.trim()||!h.display_name))throw Error("Проверьте имена и предсказания в knowledge/heroes.md.");
@@ -737,8 +738,9 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
             append("Вы",message);diag.transcriptCount++;lastUserTranscriptTime=performance.now();
             if(s.speechJob)stopOutput(s);
             if(routePrediction(s,message))break;
-            const faqAnswer=s.mode==="conversation"&&!s.waiting&&s.metadata?findFaq(game?.faq||[],message):null;
-            if(faqAnswer){void sayLocal(s,faqAnswer);break;}
+            const faqAnswer=(s.mode??"conversation")==="conversation"&&!s.waiting&&s.metadata?findFaq(game?.faq||[],message):null;
+            s.faqResult=faqAnswer?"FAQ: совпадение, локальная озвучка":"FAQ: нет совпадения или другой режим";
+            if(faqAnswer){void sayLocal(s,faqAnswer);report();break;}
             finishMode(s);
             if(!s.introduced && asksIntroduction(message) && introduce(s))break;
             // Keep cloud speech suppressed until the guest actually takes a new turn.
@@ -838,7 +840,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     const s={ctx,ws:null,stream:null,source:null,processor:null,zeroGain:null,metadata:false,closed:false,
       abort:new AbortController(),nodes:new Set(),analyser:ctx.createAnalyser(),nextPlayback:0,
       replyActive:false,generationComplete:false,lastAudioAt:-Infinity,sawPlayback:false,
-      interruptedEventId:null,lastAudioEventId:null,outputGain:ctx.createGain(),ducked:false,duckUntil:0,micLevel:0,thinking:false,answered:false,currentLabel:"listen",thinkingAt:0,lastDiagAt:0,waiting:false};
+      interruptedEventId:null,lastAudioEventId:null,outputGain:ctx.createGain(),ducked:false,duckUntil:0,micLevel:0,thinking:false,answered:false,currentLabel:"listen",thinkingAt:0,lastDiagAt:0,waiting:false,mode:"conversation",faqResult:"Ещё не проверялся"};
     s.outputGain.gain.value=mix.voice/100;session=s;progress(74,"Проверяю микрофон");controls();updateDiag();showState("Подключается","thinking","Разрешите микрофон и дождитесь установки связи.");
     try {
       await ctx.resume();
@@ -1356,7 +1358,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     const log=changed?run.log.slice(-80).map(({role,line})=>[role,line.textContent]):undefined;
     lastReportRun=run;lastReportCount=run.log.length;lastCorrection=lastAgentLine?.textContent;
     const live=s?.metadata&&!s.waiting&&!s.offlineReply;
-    const data={mdStatus,state:$("state").textContent,online:navigator.onLine,live:!!live,busy:!!s,paused:!!s?.paused,
+    const data={faqCount:game?.faq?.length??0,faqResult:s?.faqResult??"Ещё не проверялся",mdStatus,state:$("state").textContent,online:navigator.onLine,live:!!live,busy:!!s,paused:!!s?.paused,
       mode:s?.mode||"conversation",ready:prepared,loading,progress:$("percent").textContent,probe,checkMic,
       note:$("notice").textContent||$("warning").textContent||(!prepared?$("bootStatus").textContent:""),
       mic:s?.stream?.getAudioTracks()[0]?.readyState==="live",level:s?.micLevel||0,
