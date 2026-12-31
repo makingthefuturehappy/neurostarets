@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://api.elevenlabs.io wss://api.elevenlabs.io; base-uri 'none'; form-action 'none';">
-<title>Нейростарец · v3 · 5.2.2</title>
+<title>Нейростарец · v3 · 5.3.0</title>
 <style>
 :root{color-scheme:dark;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#000;color:#e5eee4}
 *{box-sizing:border-box}body{margin:0;overflow:hidden} [hidden]{display:none!important}
@@ -62,7 +62,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
 <canvas id="rain" aria-hidden="true"></canvas><div class="art"><div id="ring"></div><img id="portrait" src="images/portrait.png" alt="Нейростарец в очках с длинной бородой и зелёным цифровым нимбом"><canvas id="gaze" width="300" height="100" aria-hidden="true"></canvas><canvas id="facialHair" width="512" height="500" aria-hidden="true" hidden></canvas><div id="halo"><div id="shine"></div><div id="orbit"></div></div></div>
 <div id="veil"></div>
 <div id="ui">
-<header><h1>Нейростарец</h1><div id="build">Версия v3 · 5.2.2</div></header>
+<header><h1>Нейростарец</h1><div id="build">Версия v3 · 5.3.0</div></header>
 <div id="bar">
 <p id="notice" role="alert" hidden></p><p id="warning" role="alert" hidden></p>
 <section id="boot" aria-label="Подготовка разговора">
@@ -622,6 +622,10 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
   function tick(s){
     if(!isCurrent(s))return;
     const now=s.ctx.currentTime;
+    if(playingMode(s)&&!s.paused&&!s.offlineReply&&now>=(s.activityAt??0)){
+      s.activityAt=now+25;safeSend(s,{type:"user_activity"});
+      if(!isCurrent(s))return;
+    }
     if(s.ducked && now>=s.duckUntil)setDucked(s,false);
     if(s.replyActive && !s.nodes.size && now>=s.nextPlayback &&
        (s.generationComplete || now-s.lastAudioAt>=FALLBACK_RESPONSE_GAP)){
@@ -756,7 +760,11 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
           if(status==="timed_out")end(s,"Ожидание свободной линии истекло.",true);
           break;
         }
-        case "error":case "client_error":case "guardrail_triggered":
+        case "guardrail_triggered":
+          s.closeLabel="Ответ остановлен правилом агента";
+          end(s,s.closeLabel+". Начните новый разговор.",true);break;
+        case "error":case "client_error":
+          s.closeLabel=reasonLabel(msg.error?.message||msg.message);
           end(s,"ElevenLabs завершил разговор с ошибкой. Проверьте настройки агента и лимиты.",true);break;
       }
     }catch(e){end(s,e instanceof Error && e.message.startsWith("Неподдерживаемый формат")?e.message:"Не удалось обработать аудио или событие ElevenLabs.",true);}
@@ -778,7 +786,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
   async function start(){
     if(session||!prepared||!credential||!configuredAgent)return;
     testAudio?.pause();testAudio=null;ensureBackground();
-    if(!resumeRun)run=newRun();resumeRun=false;
+    cancelRetry();if(!resumeRun)run=newRun();resumeRun=false;
     notice(); lastAgentLine=null;lastUserTranscriptTime=null;$("transcript").replaceChildren();
     Object.assign(diag,{websocket:false,metadata:false,receivedAudio:0,sentChunks:0,
       transcriptCount:0,answerCount:0,completedPlaybackCount:0,interruptionCount:0,transcriptInterruptions:0,micDuringReply:0,micDuringReplyPeak:0,vadDuringReplyPeak:0,vadCount:0,vad:false,contextUsage:false,
@@ -818,7 +826,12 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
       s.ws.onopen=()=>{if(!isCurrent(s))return;diag.websocket=true;progress(95,"Проверяю голосовой канал");safeSend(s,{type:"conversation_initiation_client_data"});updateDiag();};
       s.ws.onmessage=ev=>processAudioEvent(s,ev);
       s.ws.onerror=()=>connectionFailure(s,"WebSocket не подключился. Проверьте интернет, авторизацию агента и настройки allowlist.",true);
-      s.ws.onclose=ev=>{if(isCurrent(s))connectionFailure(s,"Соединение закрыто (код "+ev.code+").",ev.code!==1000);};
+      s.ws.onclose=ev=>{
+        if(!isCurrent(s)||s.offlineReply)return;
+        clearTimeout(s.lossTimer);s.lossTimer=null;
+        s.closeCode=ev.code;s.closeLabel=reasonLabel(ev.reason);
+        connectionFailure(s,"Соединение закрыто (код "+ev.code+").",ev.code!==1000);
+      };
       s.tickTimer=setInterval(()=>tick(s),75);
       stream.getAudioTracks().forEach(t=>t.addEventListener("ended",()=>{if(isCurrent(s))end(s,"Микрофон отключён.",true);}));
     } catch(e) {
@@ -860,11 +873,42 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
       showState("Говорит","live","Нет подключения к интернету.");
     }catch{finish();}
   }
+  // Только безопасные категории, без серверного текста, ключей и реплик.
+  function reasonLabel(raw){
+    const reason=typeof raw==="string"?raw.toLowerCase():"";
+    if(/guardrail|safety filter/.test(reason))return "Ответ остановлен правилом агента"+(reason.includes("stage 03")?" Stage 03":"");
+    if(/silence|inactivity|idle timeout/.test(reason))return "Превышено время молчания";
+    if(/max.{0,20}duration|time limit/.test(reason))return "Достигнут лимит длительности";
+    if(/concurren/.test(reason))return "Лимит одновременных сеансов";
+    if(/quota|credit|balance/.test(reason))return "Проверьте лимиты и баланс";
+    if(/allowlist|unauthoriz|forbidden|permission/.test(reason))return "Проверьте доступ к агенту";
+    if(/network|connection lost/.test(reason))return "Потеря связи";
+    if(/timeout|timed out/.test(reason))return "Превышено время ожидания";
+    return "";
+  }
+  let retryTimer=null;
+  function cancelRetry(){clearTimeout(retryTimer);retryTimer=null}
+  function scheduleRecovery(s,record){
+    if(!s.metadata||s.paused||s.waiting||s.offlineReply||playingMode(s)||run.retried||
+       ![1006,1012,1013].includes(record.code)||record.reason||!paired||!navigator.onLine)return;
+    const owner=run;
+    retryTimer=setTimeout(()=>{
+      retryTimer=null;
+      if(session||owner!==run||!credential||!paired||host.closed||!navigator.onLine||
+         Date.now()-hostSeen>4500||Date.now()-record.at>15000||record.reason)return;
+      owner.retried=true;void start();
+    },6000);
+  }
   function end(s,message="Разговор остановлен.",isError=false,queryUsage=true){
     if(!isCurrent(s))return;
     resumeRun=isError||message.startsWith("Соединение закрыто");
+    const record=s.summary={at:Date.now(),seconds:s.since?Math.floor((Date.now()-s.since)/1000):0,
+      code:s.closeCode??null,reason:s.closeLabel||"",mode:s.mode,packets:diag.receivedAudio,
+      interruptions:diag.interruptionCount,warningCount:0,failed:isError};
+    run.sessions.push(record);
+    if(isError)scheduleRecovery(s,record);
     if(s.since)run.seconds+=(Date.now()-s.since)/1000;
-    if(s.conversationId)run.bills.set(s.conversationId,null);
+    if(s.conversationId){run.bills.set(s.conversationId,null);run.pendingReports.set(s.conversationId,record)}
     clearTimeout(s.lossTimer);clearTimeout(s.offlineTimer);s.closed=true;session=null;lastSession=s;
     s.abort.abort();clearTimeout(s.connectTimer);clearInterval(s.tickTimer);
     if(s.ws){s.ws.onclose=s.ws.onmessage=s.ws.onerror=s.ws.onopen=null;try{s.ws.close(1000,"stop");}catch{}}
@@ -898,6 +942,14 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
         const body=await response.json();if(!active())return;
         if(body.status==="processing"||body.status==="in-progress")continue;
         const m=body.metadata||{};
+        const record=s.summary||gameRun.pendingReports.get(id);
+        if(record){
+          record.reason=reasonLabel(m.termination_reason)||reasonLabel(m.error?.reason)||record.reason;
+          record.warningCount=Array.isArray(m.warnings)?m.warnings.length:0;
+          if(record.reason&&record===gameRun.sessions.at(-1))cancelRetry();
+          report();
+        }
+        gameRun.pendingReports.delete(id);
         gameRun.bills.set(id,usage(m));
         const vals=[];
         if(Number.isFinite(m.cost))vals.push(m.cost+" кредитов");
@@ -917,7 +969,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     outageAnnounced=false;
     for(const [conversationId,bill] of run.bills)if(!bill&&credential)void getFinalStats({conversationId});
   });
-  addEventListener("pagehide",()=>{if(session)end(session,"Закрытие страницы.",false,false);credential=null;});
+  addEventListener("pagehide",()=>{cancelRetry();if(session)end(session,"Закрытие страницы.",false,false);credential=null;});
   // Только исходящий голос. Фон играет отдельным элементом audio.
   const scene=$("scene"),shine=$("shine"),orbit=$("orbit");
   const modes={"Слушает":"listening","Размышляет":"thinking","Говорит":"speaking","Остановлен":"finished"};
@@ -1297,7 +1349,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     }
     return {input,output,credits:m.cost,usd:m.cost_fiat};
   }
-  function newRun(){return {started:Date.now(),seconds:0,log:[],bills:new Map(),tts:0}}
+  function newRun(){return {started:Date.now(),seconds:0,log:[],bills:new Map(),sessions:[],pendingReports:new Map(),retried:false,tts:0}}
   let run=newRun(),resumeRun=false;
   function totals(){
     const rows=[...run.bills.values()],result={};
@@ -1313,7 +1365,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     const log=changed?run.log.slice(-80).map(({role,line})=>[role,line.textContent]):undefined;
     lastReportRun=run;lastReportCount=run.log.length;lastCorrection=lastAgentLine?.textContent;
     const live=s?.metadata&&!s.waiting&&!s.offlineReply;
-    const data={voiceStatus:voiceStatus(s),voiceTesting:!!s?.probeSource,voiceBusy:!!(s?.replyActive||s?.thinking||s?.speechJob),commandResult:s?.commandResult,faqCount:game?.faq?.length??0,faqResult:s?.faqResult??"Ещё не проверялся",mdStatus,state:$("state").textContent,online:navigator.onLine,live:!!live,busy:!!s,paused:!!s?.paused,
+    const data={lastSession:run.sessions.at(-1),recoverable:resumeRun,retrying:!!retryTimer,retrySeconds:retryTimer?Math.max(1,Math.ceil((run.sessions.at(-1).at+6000-Date.now())/1000)):0,voiceStatus:voiceStatus(s),voiceTesting:!!s?.probeSource,voiceBusy:!!(s?.replyActive||s?.thinking||s?.speechJob),commandResult:s?.commandResult,faqCount:game?.faq?.length??0,faqResult:s?.faqResult??"Ещё не проверялся",mdStatus,state:$("state").textContent,online:navigator.onLine,live:!!live,busy:!!s,paused:!!s?.paused,
       musicState:s?.replyActive?"speaking":s?.thinking||s?.speechJob?"thinking":"idle",
       mode:s?.mode||"conversation",ready:prepared,loading,progress:$("percent").textContent,probe,checkMic,
       note:$("notice").textContent||$("warning").textContent||(!prepared?$("bootStatus").textContent:""),
@@ -1321,7 +1373,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
       usage:totals(),tts:run.tts,seconds:Math.floor(run.seconds+(s?.since?(Date.now()-s.since)/1000:0)),
       log,settings:{...mix},commands:game?.commands,
       files:library.size,repeat:!!s?.lastSpeech,step:s?.step||"",pending:[...run.bills.values()].includes(null)};
-    if(full)data.history=run.log.map(({role})=>[role]);
+    if(full){data.history=run.log.map(({role})=>[role]);data.sessions=run.sessions}
     host.postMessage({link,data},location.origin);
   }
   function setMix(v){
@@ -1336,7 +1388,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     if(mode==="conversation"){
       finishMode(s);showState("Слушает","ready");return true;
     }
-    s.mode=mode;
+    s.activityAt=0;s.mode=mode;
     const prayer=mode==="prayer";
     return playRecording(s,library.get(prayer?"молитва.mp3":"introduction.mp3"),
       prayer?"Молитва":"Интро",()=>finishMode(s));
@@ -1390,7 +1442,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
 
     }
     if(action==="start"&&!s){void start()}
-    if(action==="stop"&&s)end(s);
+    if(action==="stop"){cancelRetry();if(s)end(s);return}
     if(!s?.metadata||s.waiting||s.offlineReply)return;
     if(action==="pause"){
       s.paused=!s.paused;if(!s.paused){stopProbe(s);wakeVoice(s)}
