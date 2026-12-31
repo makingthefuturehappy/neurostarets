@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://api.elevenlabs.io wss://api.elevenlabs.io; base-uri 'none'; form-action 'none';">
-<title>Нейростарец · v3 · 5.1.0</title>
+<title>Нейростарец · v3 · 5.2.0</title>
 <style>
 :root{color-scheme:dark;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#000;color:#e5eee4}
 *{box-sizing:border-box}body{margin:0;overflow:hidden} [hidden]{display:none!important}
@@ -62,7 +62,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
 <canvas id="rain" aria-hidden="true"></canvas><div class="art"><div id="ring"></div><img id="portrait" src="images/portrait.png" alt="Нейростарец в очках с длинной бородой и зелёным цифровым нимбом"><canvas id="gaze" width="300" height="100" aria-hidden="true"></canvas><canvas id="facialHair" width="512" height="500" aria-hidden="true" hidden></canvas><div id="halo"><div id="shine"></div><div id="orbit"></div></div></div>
 <div id="veil"></div>
 <div id="ui">
-<header><h1>Нейростарец</h1><div id="build">Версия v3 · 5.1.0</div></header>
+<header><h1>Нейростарец</h1><div id="build">Версия v3 · 5.2.0</div></header>
 <div id="bar">
 <p id="notice" role="alert" hidden></p><p id="warning" role="alert" hidden></p>
 <section id="boot" aria-label="Подготовка разговора">
@@ -87,17 +87,15 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
   const $ = id => document.getElementById(id);
   const API = "https://api.elevenlabs.io";
   const AGENT_PATTERN = /^(agent|seng)_[A-Za-z0-9_-]+$/;
-  const DEFAULT_AGENT_ID = "agent_9301maya7vy9emzsc3pek5nvjmhc"; // приватный агент этапа 03 с двумя источниками
-  const LEGACY_AGENT_ID = "agent_3601maw99agjfxwanqpf5pwpxbmy"; // старый ID в существующем keys.json
   const MAX_BUFFERED_BYTES = 600000;
   const PLAYBACK_HEADROOM = 0.075;
   const FALLBACK_RESPONSE_GAP = 1.9;
   const VAD_DUCK_THRESHOLD = 0.82;
   const VAD_DUCK_RELEASE = 0.55;
-  const mix={voice:100,ambient:55,speed:1,frequency:1,squint:1,intensity:1,duration:1};
+  const mix={voice:100,ambient:55,speaking:65,thinking:10,idle:10,speed:1,frequency:1,squint:1,intensity:1,duration:1};
   const MUSIC_BASE = 0.7;         // запас громкости дорожки относительно голоса
   const MUSIC_FADE_IN = 0.6;       // плавный вход фоновой дорожки, с
-  let credential = null, configuredAgent = DEFAULT_AGENT_ID, lastSession = null, session = null;
+  let credential = null, configuredAgent = null, lastSession = null, session = null;
   // Chrome directory picker grants access to the actual local audio files.
   const library=new Map();
   let prepared=false,loading=false,hideBoot=0,backgroundUrl=null;
@@ -120,7 +118,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
       if(parts[1]==="keys" && parts[2]==="keys.json")keys.push(f);
     }
     if(keys.length!==1)throw Error("Введите ключ в панели ведущего.");
-    for(const name of ["background.mp3","introduction.mp3","fallback-reply.mp3"])
+    for(const name of ["background.mp3","introduction.mp3","молитва.mp3","fallback-reply.mp3"])
       if(!sounds.some(f=>f.name===name))throw Error("В папке sounds не найден "+name+".");
     return {sounds:sounds.sort((a,b)=>a.name.localeCompare(b.name)),key:keys[0]};
   }
@@ -179,57 +177,10 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     progress(100,"Связь установлена");
     hideBoot=setTimeout(()=>{if(isCurrent(s))$("boot").hidden=true},750);
   }
-  // Match a direct request to introduce the elder, not a question about a third person.
-  function asksIntroduction(raw){
-    const t=raw.toLowerCase().replace(/ё/g,"е").replace(/[^а-я0-9]+/g," ").trim();
-    if(/(?:^| )(?:не надо|не нужно|не стоит|не|не хочу чтобы ты) (?:представ|расска|говор)/.test(t))return false;
-    return /(?:^| )(?:представься|представьтесь|(?:можешь|можете|мог бы|могли бы|прошу|попрошу|хочу попросить)(?: ты| вы| тебя| вас| нам| мне)? представиться|расскажи(?:те)? (?:нам |мне )?(?:немного |чуть чуть |вкратце )?(?:о себе|про себя)|как (?:же )?(?:тебя|вас) (?:зовут|звать)|как (?:тебя|вас) величать|кто (?:же )?(?:ты|вы)(?: такой| такие| есть| вообще| на самом деле)?(?= |$)|(?:ты|вы) (?:вообще )?кто)(?: |$)/.test(t)
-      && !/(?:^| )(?:я хочу|я могу|мне надо|мне нужно|мне пора|дай мне|хочешь|как мне|можно мне) представиться|(?:кто ты|кто вы) (?:по|для|из|в команде)|(?:расскажи|расскажите) (?:мне |нам )?о себе (?:как|в связи)/.test(t);
-  }
+
   let game=null;
   const normalize=v=>v.toLowerCase().replace(/ё/g,"е").replace(/[^а-яa-z0-9]+/g," ").trim();
-  const contains=(s,q)=>(" "+s+" ").includes(" "+q+" ");
-  // Markdown-карточки: имя в H2, служебные поля в комментарии, предсказание в H3.
-  function parseHeroesMarkdown(text){
-    const heroes=[],ids=new Set(),names=new Set();
-    const blocks=text.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").split(/^##[ \t]+/m).slice(1);
-    for(const block of blocks){
-      const display_name=block.split("\n",1)[0].trim();
-      const meta=block.match(/^<!--[ \t]*hero_id:[ \t]*(hero-[0-9]+);[ \t]*enabled_by_default:[ \t]*(true|false);[ \t]*is_neurostarets:[ \t]*(true|false);[^\n]*-->[ \t]*$/m);
-      if(!display_name||!meta||ids.has(meta[1])||names.has(normalize(display_name)))
-        throw Error("Проверьте имя и служебный комментарий героя в knowledge/heroes.md: "+display_name);
-      const sections=block.split(/^###[ \t]+/m).slice(1);
-      const predictions=sections.filter(section=>section.split("\n",1)[0].trim()==="Предсказание");
-      const prediction=predictions[0]?.split("\n").slice(1).join("\n").trim()||"";
-      const enabled_by_default=meta[2]==="true",is_neurostarets=meta[3]==="true";
-      if(predictions.length>1||(!is_neurostarets&&enabled_by_default&&!prediction))
-        throw Error("Проверьте раздел «Предсказание» в knowledge/heroes.md: "+display_name);
-      ids.add(meta[1]);names.add(normalize(display_name));
-      heroes.push({hero_id:meta[1],display_name,prediction,enabled_by_default,is_neurostarets});
-    }
-    return heroes;
-  }
-  // Markdown-коалиции: название в H2, ID, список участников и готовая речь.
-  function parseCoalitionsMarkdown(text){
-    const coalitions=[],ids=new Set();
-    const blocks=text.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").split(/^##[ \t]+/m).slice(1);
-    for(const block of blocks){
-      const name=block.split("\n",1)[0].trim();
-      const meta=block.match(/^<!--[ \t]*id:[ \t]*([A-Za-z0-9_-]+)[ \t]*-->[ \t]*$/m);
-      if(!name||!meta||ids.has(meta[1]))
-        throw Error("Проверьте название и служебный комментарий в knowledge/coalitions.md: "+name);
-      const sections=block.split(/^###[ \t]+/m).slice(1);
-      const getSections=heading=>sections.filter(section=>section.split("\n",1)[0].trim()===heading);
-      const members=getSections("Участники"),speeches=getSections("Речь нейростарца");
-      const lines=members[0]?.split("\n").slice(1).map(l=>l.trim()).filter(Boolean)||[];
-      const speech=speeches[0]?.split("\n").slice(1).join("\n").trim()||"";
-      if(members.length!==1||speeches.length!==1||!lines.length||!speech||lines.some(l=>!/^[-*][ \t]+\S/.test(l)))
-        throw Error("Проверьте список «Участники» и раздел «Речь нейростарца» в knowledge/coalitions.md: "+name);
-      ids.add(meta[1]);
-      coalitions.push({id:meta[1],name,heroes:lines.map(l=>l.replace(/^[-*][ \t]+/,"")),speech});
-    }
-    return coalitions;
-  }
+
   // Markdown-конфигурация: H2 — поле, H3 — вложенный путь, маркированный список — массив.
   function parseConfigMarkdown(text,file="scenario.md"){
     const root=Object.create(null);
@@ -308,32 +259,28 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
       if(!f)throw Error("Не найден knowledge/"+name+". Обновите файлы проекта в админке.");
       return await f.text();
     }
-    const heroes=parseHeroesMarkdown(await readText("heroes.md")),cfg=parseConfigMarkdown(await readText("scenario.md"));
-    const coalitions=parseCoalitionsMarkdown(await readText("coalitions.md"));
+    const cfg=parseConfigMarkdown(await readText("scenario.md"));
+
     const faqFile=files.find(x=>x.webkitRelativePath?.split("/").slice(1).join("/")==="knowledge/faq.md");
     if(!faqFile)throw Error("Не найден knowledge/faq.md");
     const faq=parseFaq(await faqFile.text());
-    if(typeof cfg.coalition_closing_text!=="string"||!cfg.coalition_closing_text.trim())throw Error("Проверьте coalition_closing_text в scenario.md.");
-    const roles=heroes.filter(h=>!h.is_neurostarets&&h.enabled_by_default!==false);
-    if(!roles.length||roles.some(h=>typeof h.prediction!=="string"||!h.prediction.trim()||!h.display_name))throw Error("Проверьте имена и предсказания в knowledge/heroes.md.");
-    const rules=cfg.prediction_settings;
+
+    const agent=cfg.elevenlabs?.agent_id;
+    if(!AGENT_PATTERN.test(agent))throw Error("Проверьте agent_id в scenario.md.");
+    cfg.voice_commands=parseConfigMarkdown(await readText("commands.md"),"commands.md").voice_commands;
     function commands(key){
       const a=cfg.voice_commands?.[key];
-      if(!Array.isArray(a)||!a.length||a.some(v=>typeof v!=="string"||!normalize(v)))throw Error("Проверьте voice_commands в scenario.md.");
+      if(!Array.isArray(a)||!a.length||a.some(v=>typeof v!=="string"||!normalize(v)))throw Error("Проверьте voice_commands в commands.md.");
       return a.map(normalize);
     }
-    if(!rules?.ask||!rules.retry||typeof rules.unknown_name!=="string"||!rules.unknown_name.trim()||!rules.back||!rules.aliases)throw Error("Проверьте prediction_settings в scenario.md.");
-    for(const key of ["ask","retry"]){
-      const variants=Array.isArray(rules[key])?rules[key]:[rules[key]];
-      rules[key]=[...new Set(variants.filter(v=>typeof v==="string").map(v=>v.trim()).filter(Boolean))];
-      if(!rules[key].length)throw Error("В scenario.md добавьте реплики в prediction_settings."+key+".");
-    }
+
     const {voice_id,model_id,stability,similarity_boost,speed}=cfg.elevenlabs?.voice_settings||{};
     if(typeof voice_id!=="string"||!/^[A-Za-z0-9_-]+$/.test(voice_id)||voice_id!==cfg.elevenlabs?.voice_id||typeof model_id!=="string"||![stability,similarity_boost,speed].every(Number.isFinite))throw Error("Проверьте голос в scenario.md.");
-    game={commands:cfg.voice_commands,voice_id,model_id,voice_settings:{stability,similarity_boost,speed},roles:roles.map(h=>({...h,names:[h.display_name,...(rules.aliases[h.hero_id]||[])].map(normalize).filter(Boolean)})),
-      rules,ask:commands("predictions"),back:commands("conversation"),coalitionCommands:commands("coalitions"),coalitions,faq,coalitionClosing:cfg.coalition_closing_text,cache:new Map()};
+    for(const key of ["intro","conversation","prayer"])commands(key);
+    game={agent,commands:cfg.voice_commands,voice_id,model_id,voice_settings:{stability,similarity_boost,speed},faq,cache:new Map()};
+
   }
-  async function sayLocal(s,text,isPrediction=false,afterPlayback=null){
+  async function sayLocal(s,text){
     stopOutput(s);s.ignoreCloud=true;s.currentLabel="listen";s.sawPlayback=false;
     const job=new AbortController();s.speechJob=job;
     const timer=setTimeout(()=>job.abort(),45000);
@@ -363,69 +310,27 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
         }
       }
       if(!isCurrent(s)||s.speechJob!==job)return;
-      s.speechJob=null;if(isPrediction)s.awaitName=false;playRecording(s,audio,text,isPrediction?()=>finishMode(s):afterPlayback);
+      s.speechJob=null;playRecording(s,audio,text);
     }catch(error){
       if(!isCurrent(s)||s.speechJob!==job)return;
-      s.speechJob=null;stopOutput(s);if(!s.awaitName)finishMode(s);
+      s.speechJob=null;stopOutput(s);finishMode(s);
       showState("Слушает","ready");notice((error.message?.startsWith("ElevenLabs TTS")?error.message+". ":"")+"Не удалось озвучить реплику. Повторите голосовую команду.");
     }finally{clearTimeout(timer)}
   }
-  function nextPrompt(key){
-    const state=(game.promptPools??=Object.create(null))[key]??={remaining:[],previous:null};
-    if(!state.remaining.length)state.remaining=game.rules[key].slice();
-    const pool=state.remaining;
-    const choices=pool.length>1?pool.filter(t=>t!==state.previous):pool;
-    const text=choices[Math.floor(Math.random()*choices.length)];
-    pool.splice(pool.indexOf(text),1);
-    state.previous=text;
-    return text;
+  function commandText(raw){
+    return normalize(raw).replace(/(?:^| )пожалуйста(?= |$)/g," ").trim().replace(/ +/g," ")
+      .replace(/^(?:нейро ?)?старец /,"").replace(/ (?:нейро ?)?старец$/,"");
   }
-  function nextNamePrompt(){return nextPrompt("ask");}
-  function nextRetryPrompt(){return nextPrompt("retry");}
-  function playCoalitions(s,index=0){
-    if(!isCurrent(s))return;
-    s.step=index<game.coalitions.length?(index+1)+" / "+game.coalitions.length:"Завершение";
-    if(index===game.coalitions.length){void sayLocal(s,game.coalitionClosing,false,()=>finishMode(s));return;}
-    if(index>game.coalitions.length)return;
-    const entry=game.coalitions[index];
-    // Продолжение только после естественного завершения текущего аудио.
-    // Перебивание сбрасывает introSource, поэтому следующий союз не запускается.
-    void sayLocal(s,entry.speech,false,()=>playCoalitions(s,index+1));
-  }
-  function routePrediction(s,message){
+  function routeCommand(s,message){
     if(!game||!s.metadata||s.waiting)return false;
-    const t=normalize(message);
-    if(game.back.some(x=>contains(t,x))){
-      return selectMode(s,"conversation");
+    const phrase=commandText(message);
+    for(const mode of ["intro","prayer","conversation"]){
+      if(phrase&&game.commands[mode].some(x=>commandText(x)===phrase))return selectMode(s,mode);
     }
-    const coalitionRequest=game.coalitionCommands.some(x=>contains(t,x));
-    const coalitionDenied=/(?:^| )(?:не надо|не нужно|не хочу|не рассказывай|не расскажи|не просил|не просила|отмени)(?: |$)/.test(t);
-    if(coalitionRequest&&!coalitionDenied){
-      return selectMode(s,"coalitions");
-    }
-    const request=t.replace(/(?:^| )(?:ну|пожалуйста|какое нибудь|мне бы|старец|нейростарец)(?= |$)/g," ").replace(/ +/g," ").trim();
-    const denied=/(?:^| )(?:не надо|не нужно|не хочу|не предсказывай|отменить|без предсказания|не давай|не делай|не говори|не дай|не предскажи)(?: |$)/.test(t);
-    if(denied&&s.awaitName){return selectMode(s,"conversation");}
-    const ask=!denied&&(game.ask.some(x=>x==="предсказание"?request===x:contains(request,x))||
-      /(?:^| )(?:скажи|расскажи|озвучь|прочти|прочитай|сделай|дай|выдай|хочу|можно|услышать|получить)(?: [а-я]+){0,5} (?:предсказани[ея]|пророчество|мою судьбу)(?: |$)/.test(request));
-    if(!ask&&!s.awaitName)return false;
-    const matches=game.roles.filter(h=>h.names.some(x=>contains(t,x)));
-    const wasAwaiting=s.awaitName;
-    s.mode="predictions";s.step="";s.awaitName=true;
-    if(!matches.length){
-      const gaveName=/(?:^| )(?:я (?:есть|есмь)|меня зовут|мое имя|зовусь|я герой|я персонаж)(?: |$)/.test(t);
-      void sayLocal(s,ask&&!wasAwaiting&&!gaveName?nextNamePrompt():game.rules.unknown_name);
-      return true;
-    }
-    if(matches.length>1){void sayLocal(s,nextRetryPrompt());return true;}
-    void sayLocal(s,matches[0].prediction,true);return true;
+    return false;
   }
-  function introduce(s){
-    const clip=library.get("introduction.mp3");
-    if(!clip||s.introduced||!s.metadata||s.waiting)return false;
-    stopOutput(s);s.introduced=true;
-    return playRecording(s,clip,"Представление (локальная аудиозапись)");
-  }
+  function playingMode(s){return s.introPlaying&&s.mode!=="conversation"}
+
   function playRecording(s,clip,label,afterPlayback=null){
     s.lastSpeech={clip,label,afterPlayback};s.introPlaying=true;s.ignoreCloud=true;s.currentLabel="listen";
     s.sawPlayback=true;s.replyActive=true;s.generationComplete=true;s.answered=true;
@@ -441,7 +346,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     };
     s.introSource=source;source.start(at);
     lastAgentLine=append("Старец",label);diag.answerCount++;lastUserTranscriptTime=null;
-    showState("Говорит","live","Можно перебить голосом.");
+    showState("Говорит","live",playingMode(s)?"После записи беседа продолжится.":"Можно перебить голосом.");
     updateDiag();return true;
   }
 
@@ -501,7 +406,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
   async function loadProject(files){
     if(session||loading||!Array.isArray(files))return;
     if(!files.length)return;
-    loading=true;probe="";checkMic="";credential=null;configuredAgent=DEFAULT_AGENT_ID;resetAudio();controls();notice();
+    loading=true;probe="";checkMic="";credential=null;configuredAgent=null;resetAudio();controls();notice();
     progress(0,"Проверяю файлы сайта");
     try{
       const project=projectFiles(files),file=project.key;
@@ -509,11 +414,9 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
       let value;
       try{value=JSON.parse(await file.text());}catch{throw Error("Не удалось прочитать ключ.");}
       if(!value||!validKey(value.elevenlabs_api_key))throw Error("Проверьте формат ключа ElevenLabs.");
-      const requestedAgent=value.agent_id||DEFAULT_AGENT_ID;
-      const agent=requestedAgent===LEGACY_AGENT_ID?DEFAULT_AGENT_ID:requestedAgent;
-      if(!AGENT_PATTERN.test(agent)||agent!==DEFAULT_AGENT_ID)throw Error("Agent ID не соответствует базе знаний этапа 03.");
-      credential=value.elevenlabs_api_key.trim();configuredAgent=agent;
       await loadGame(files);
+      configuredAgent=game.agent;
+      credential=value.elevenlabs_api_key.trim();
       await prepareAudio(project.sounds);
       showState("Готов к запуску","ready","Аудиозаписи загружены с сайта. При запуске проверим микрофон и соединение.");
     }catch(error){
@@ -654,7 +557,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     diag.receivedAudio++;showState(s.waiting?"В очереди":"Говорит","live",s.waiting?"ElevenLabs ожидает свободную линию.":"Микрофон открыт. Можно перебить старца.");
   }
   function isInputPaused(s){
-    return s.paused || !s.metadata || s.waiting;
+    return playingMode(s) || s.paused || !s.metadata || s.waiting;
   }
   function tick(s){
     if(!isCurrent(s))return;
@@ -707,6 +610,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
           }else playChunk(s,msg.audio_event);
           break;
         case "user_transcript": {
+          if(playingMode(s))break;
           const message=msg.user_transcription_event?.user_transcript;
           if(typeof message==="string" && message.trim()){
             // Silence events must not cancel a local recording or release the cloud reply.
@@ -716,12 +620,12 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
             }
             append("Вы",message);diag.transcriptCount++;lastUserTranscriptTime=performance.now();
             if(s.speechJob)stopOutput(s);
-            if(routePrediction(s,message))break;
+            if(routeCommand(s,message))break;
             const faqAnswer=(s.mode??"conversation")==="conversation"&&!s.waiting&&s.metadata?findFaq(game?.faq||[],message):null;
             s.faqResult=faqAnswer?"FAQ: совпадение, локальная озвучка":"FAQ: нет совпадения или другой режим";
             if(faqAnswer){void sayLocal(s,faqAnswer);report();break;}
             finishMode(s);
-            if(!s.introduced && asksIntroduction(message) && introduce(s))break;
+
             // Keep cloud speech suppressed until the guest actually takes a new turn.
             if(s.ignoreCloud){s.ignoreCloud=false;lastAgentLine=null;}
             // Новый пользовательский транскрипт подтверждает смену реплики,
@@ -747,14 +651,16 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
           if(s.ignoreCloud)break;
           s.generationComplete=true;s.currentLabel="listen";if(s.answered&&!s.replyActive)s.thinking=false;break;
         case "interruption":{
+          if(playingMode(s))break;
           // A delayed cloud turn cancellation must not kill a pending TTS request.
           if(s.speechJob)break;
           const id=msg.interruption_event?.event_id;
           if(Number.isFinite(id))s.interruptedEventId=Math.max(s.interruptedEventId??-Infinity,id);
-          stopOutput(s);s.sawPlayback=false;s.currentLabel="listen";if(!s.awaitName)finishMode(s);diag.interruptionCount++;s.interruptionUntil=performance.now()+1000;
+          stopOutput(s);s.sawPlayback=false;s.currentLabel="listen";finishMode(s);diag.interruptionCount++;s.interruptionUntil=performance.now()+1000;
           showState("Слушает","ready","Старец прерван. Продолжайте говорить.");updateDiag();break;
         }
         case "vad_score": {
+          if(playingMode(s))break;
           diag.vad=true;diag.vadCount++;
           const score=msg.vad_score_event?.vad_score;
           if(score>=VAD_DUCK_THRESHOLD && performance.now()<s.interruptionUntil)s.interruptionUntil=performance.now()+1000;
@@ -766,7 +672,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
               if(score>=VAD_DUCK_THRESHOLD){
                 s.introVadAt??=s.ctx.currentTime;
                 if(s.ctx.currentTime-s.introVadAt>=.18){
-                  stopOutput(s);s.sawPlayback=false;if(!s.awaitName)finishMode(s);diag.interruptionCount++;s.interruptionUntil=performance.now()+1000;
+                  stopOutput(s);s.sawPlayback=false;finishMode(s);diag.interruptionCount++;s.interruptionUntil=performance.now()+1000;
                   showState("Слушает","ready","Представление прервано.");break;
                 }
               }else s.introVadAt=null;
@@ -1338,6 +1244,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     lastReportRun=run;lastReportCount=run.log.length;lastCorrection=lastAgentLine?.textContent;
     const live=s?.metadata&&!s.waiting&&!s.offlineReply;
     const data={faqCount:game?.faq?.length??0,faqResult:s?.faqResult??"Ещё не проверялся",mdStatus,state:$("state").textContent,online:navigator.onLine,live:!!live,busy:!!s,paused:!!s?.paused,
+      musicState:s?.replyActive?"speaking":s?.thinking||s?.speechJob?"thinking":"idle",
       mode:s?.mode||"conversation",ready:prepared,loading,progress:$("percent").textContent,probe,checkMic,
       note:$("notice").textContent||$("warning").textContent||(!prepared?$("bootStatus").textContent:""),
       mic:s?.stream?.getAudioTracks()[0]?.readyState==="live",level:s?.micLevel||0,
@@ -1355,14 +1262,17 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     if(session)session.outputGain.gain.setTargetAtTime(mix.voice/100*(session.ducked?.1:1),session.ctx.currentTime,.025);
   }
   function selectMode(s,mode){
-    s.mode=mode;s.awaitName=mode==="predictions";s.step="";
-    if(mode==="coalitions"){
-      if(game.coalitions.length)playCoalitions(s);
-      else void sayLocal(s,"Чада, нынче союзов для вас не приготовлено.",false,()=>finishMode(s));
-    }else void sayLocal(s,s.awaitName?nextNamePrompt():game.rules.back);
-    return true;
+    stopOutput(s);s.ignoreCloud=true;s.currentLabel="listen";
+    if(mode==="conversation"){
+      finishMode(s);showState("Слушает","ready");return true;
+    }
+    s.mode=mode;
+    const prayer=mode==="prayer";
+    return playRecording(s,library.get(prayer?"молитва.mp3":"introduction.mp3"),
+      prayer?"Молитва":"Интро",()=>finishMode(s));
   }
-  function finishMode(s){s.mode="conversation";s.step="";s.awaitName=false}
+  function finishMode(s){s.mode="conversation";s.step=""}
+
   async function checkSetup(){
     if(checking)return;
     checking=true;probe="Проверяю…";
@@ -1404,10 +1314,10 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     if(action==="test")testSound();
     if(action==="log")return report(true);
     if(action==="commands"&&game){
-      const keys=["predictions","conversation","coalitions"];
+      const keys=["intro","conversation","prayer"];
       if(!keys.every(k=>Array.isArray(value?.[k])&&value[k].length&&value[k].every(x=>typeof x==="string"&&normalize(x))))return;
       game.commands=Object.fromEntries(keys.map(k=>[k,value[k]]));
-      [game.ask,game.back,game.coalitionCommands]=keys.map(k=>value[k].map(normalize));
+
     }
     if(action==="start"&&!s){void start()}
     if(action==="stop"&&s)end(s);
@@ -1416,12 +1326,12 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
       s.paused=!s.paused;
       for(const track of s.stream.getAudioTracks())track.enabled=!s.paused;
       if(s.paused){stopOutput(s);s.ignoreCloud=true;s.currentLabel="listen";s.micLevel=0;
-        if(!s.awaitName)finishMode(s);
+        finishMode(s);
       }
       showState(s.paused?"Пауза":"Слушает","ready");
     }
     if(s.paused)return;
-    if(action==="mode"&&["conversation","predictions","coalitions"].includes(value))selectMode(s,value);
+    if(action==="mode"&&["conversation","intro","prayer"].includes(value))selectMode(s,value);
     if(action==="repeat"&&s.lastSpeech){
       const rec=s.lastSpeech;
       stopOutput(s);playRecording(s,rec.clip,rec.label,s.mode!=="conversation"?rec.afterPlayback:null);

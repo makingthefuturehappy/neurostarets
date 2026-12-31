@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
-<title>Нейростарец · Панель ведущего · v3 · 5.1.0</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+<title>Нейростарец · Панель ведущего · v3 · 5.2.0</title>
 <style>
 :root{color-scheme:dark;font:clamp(13px,1.05vw,17px)/1.4 -apple-system,BlinkMacSystemFont,Arial,sans-serif;background:#020604;color:#edf5eb;--mint:#a1efaf;--line:#345344}
 *{box-sizing:border-box}body{margin:auto;max-width:1850px;padding:0 1.25rem 1rem}
@@ -15,7 +15,7 @@ button,input,textarea{font:inherit;color:inherit}button,summary{cursor:pointer}b
 .primary{background:var(--mint);color:#082011;font-weight:650}.primary:hover:not(:disabled){background:#c9ffd0;color:#061a0c}#stop{background:#502722;border-color:#874239;color:#ffb5a6}
 .row>*{flex:1;min-width:0}.row button{padding-inline:.4rem}small,footer,.muted{color:#9baea2;font-size:.86rem}footer{margin-top:1rem;flex-wrap:wrap}footer small{margin-right:auto}
 .preview{position:relative;padding:0;overflow:hidden;background:#000;aspect-ratio:1.6}.preview img{height:100%;width:100%;object-fit:cover}.preview em{position:absolute;bottom:.8rem;left:.8rem;background:#030a05e8;border:1px solid #437d4c;border-radius:22px;padding:.34rem .8rem;font-style:normal}
-.ok,.selected,output,strong{color:var(--mint)}.ok:before,#state:before{content:"";display:inline-block;width:.55em;height:.55em;background:#78f18e;box-shadow:0 0 8px #61f67880;border-radius:50%;margin-right:.5rem}#state:before{background:currentColor}#state{color:#d8e6d9}#state:before{box-shadow:none}.modes button[data-mode]:before{display:inline-block;width:1.75rem;color:#a6dcb1;font-size:1.12em}.modes button[data-mode=conversation]:before{content:"◯"}.modes button[data-mode=predictions]:before{content:"✧"}.modes button[data-mode=coalitions]:before{content:"⚭"}
+.ok,.selected,output,strong{color:var(--mint)}.ok:before,#state:before{content:"";display:inline-block;width:.55em;height:.55em;background:#78f18e;box-shadow:0 0 8px #61f67880;border-radius:50%;margin-right:.5rem}#state:before{background:currentColor}#state{color:#d8e6d9}#state:before{box-shadow:none}.modes button[data-mode]:before{display:inline-block;width:1.75rem;color:#a6dcb1;font-size:1.12em}.modes button[data-mode=conversation]:before{content:"◯"}.modes button[data-mode=intro]:before{content:"✧"}.modes button[data-mode=prayer]:before{content:"☦"}
 #state[data-talk=true]{color:#87ff9e}.preview:has([data-talk=true]) img{filter:brightness(1.2)}
 .modes{flex:1;display:grid;gap:.55rem;align-content:start}.modes button{text-align:left;font-weight:550;padding:.88rem 1rem}.modes button.selected{border-color:var(--mint);background:#143323}.selected:after{content:"✓";float:right}
 #edit{margin-top:.35rem;background:transparent}#edit:after{content:"›";float:right}
@@ -91,9 +91,9 @@ dialog{width:min(640px,95vw);max-height:90vh;color:inherit}dialog::backdrop{back
 <main><article>
 <div class="preview"><img src="images/portrait.png" alt="Нейростарец"><em id="state">Ожидание</em></div>
 <div class="row"><button id="start" class="primary">▶ Начать</button><button id="repeat">↻ Повторить</button><button id="stop">■ Стоп</button></div>
-<section class="modes"><h2>Режим</h2><button data-mode="conversation">Беседа</button><button data-mode="predictions">Предсказания</button><button data-mode="coalitions">Коалиции</button><button id="edit">Голосовые команды</button></section>
+<section class="modes"><h2>Режим</h2><button data-mode="intro">Интро</button><button data-mode="conversation">Разговор</button><button data-mode="prayer">Молитва</button><button id="edit">Голосовые команды</button></section>
 </article><article>
-<section><h2>Звук</h2><div id="sound"></div></section>
+<section><h2>Звук</h2><div id="sound"></div><h2>Балалайка · % от фона</h2><div id="stringsMix"></div><small id="musicError" role="status"></small><audio id="strings"></audio></section>
 <section style="flex:1"><h2>Взгляд</h2><div id="eyes"></div><hr><h3>Прищур</h3><div id="focus"></div></section>
 </article><article>
 <section><h2>Диагностика</h2>
@@ -107,7 +107,7 @@ dialog{width:min(640px,95vw);max-height:90vh;color:inherit}dialog::backdrop{back
 <section id="expense"><h2>Расход за сеанс</h2><div class="stat">Токены<span id="tokens">—</span></div><div class="stat">Кредиты<span id="credits">—</span></div><div class="stat">Стоимость<span id="usd">—</span></div><small id="estimate"></small>
 <details><summary>Подробности</summary><div class="stat">Входные<span id="input"></span></div><div class="stat">Выходные<span id="output"></span></div><div class="stat">Запросы синтеза<span id="tts"></span></div><small>Счётчик токенов относится к диалогу. Отдельный синтез речи оплачивается дополнительно.</small></details></section>
 </article></main>
-<footer><small>Версия v3 · 5.1.0</small><button id="export">Скачать настройки</button><button id="journal">Скачать журнал</button></footer>
+<footer><small>Версия v3 · 5.2.0</small><button id="export">Скачать настройки</button><button id="journal">Скачать журнал</button></footer>
 <dialog id="commands"><h2>Голосовые команды</h2><p>Одна команда в строке. Изменения действуют до обновления файлов проекта.</p><div id="fields"></div><p id="invalid" role="alert"></p><div class="row"><button id="cancel">Отмена</button><button id="apply" class="primary">Применить</button></div></dialog>
 
 </div>
@@ -121,6 +121,46 @@ let link="",accessKey=null,animation=0;
 const storeName="neurostarets.v3.key",bg=$("ambience");
 function volume(percent){bg.volume=.7*(percent/100)**1.5}
 volume(55);
+const strings=$("strings");
+let playlist=[],track=0,failures=0,fadeTimer;
+function playTrack(){
+ if(!playlist.length)return;
+ strings.src="sounds/balalaika/"+playlist[track];
+ strings.play().catch(e=>{if(e.name==="NotAllowedError")$("musicError").textContent="Браузер заблокировал балалайку."});
+}
+function nextTrack(){
+ if(!playlist.length)return;
+ track=(track+1)%playlist.length;playTrack();
+}
+strings.onended=nextTrack;
+strings.onplaying=()=>{failures=0};
+strings.onerror=()=>{
+ if(!playlist.length)return;
+ if(++failures<playlist.length)nextTrack();
+ else $("musicError").textContent="Не удалось воспроизвести балалайку.";
+};
+function stopStrings(){
+ clearInterval(fadeTimer);playlist=[];strings.pause();strings.volume=0;
+ $("musicError").textContent="";
+}
+function startStrings(){
+ stopStrings();
+ const initial=playlist=["balalaika1.mp3","balalaika2.mp3","balalaika3.mp3"];
+ failures=track=0;playTrack();
+ fadeTimer=setInterval(()=>{
+   const level=+sliders[data.musicState||"idle"].value;
+   const target=bg.volume*level/100;
+   strings.volume=Math.abs(target-strings.volume)<.0001?target:strings.volume+.18*(target-strings.volume);
+ },30);
+ fetch("https://api.github.com/repos/makingthefuturehappy/neurostarets/contents/sounds/balalaika?ref=main",
+   {credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(8000)})
+ .then(r=>r.json()).then(files=>{
+   if(playlist!==initial)return;
+   const names=files.map(f=>f.name).filter(n=>/^balalaika[1-9]\d*\.mp3$/.test(n))
+     .sort((a,b)=>a.localeCompare(b,"en",{numeric:true}));
+   if(names.length){track=Math.max(0,names.indexOf(playlist[track]));playlist=names}
+ }).catch(()=>{if(playlist===initial)$("musicError").textContent="Список недоступен. Играют первые три записи."});
+}
 function play(){if(bg.paused)bg.play().catch(()=>{})}
 addEventListener("pointerdown",play);
 addEventListener("keydown",play);
@@ -133,7 +173,7 @@ function remember(){
 }
 $("remember").onchange=remember;
 function leave(forget=false,error=""){
- const old=scene;scene=null;if(old&&!old.closed)old.close();
+ stopStrings();const old=scene;scene=null;if(old&&!old.closed)old.close();
  if($("commands").open)$("commands").close();
  if(forget){$("remember").checked=false;remember()}
  accessKey=null;projectSent=false;data={};seen=0;link="";accessMessage="";
@@ -143,7 +183,7 @@ function leave(forget=false,error=""){
  volume(55);resizeRain();animateGate();render()
 }
 $("keyFile").onclick=()=>leave(true);
-addEventListener("pagehide",()=>{if(scene&&!scene.closed)scene.close();bg.pause()});
+addEventListener("pagehide",()=>{if(scene&&!scene.closed)scene.close();bg.pause();stopStrings()});
 addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
 const connected=()=>scene&&!scene.closed&&Date.now()-seen<3000;
 function send(action,value){if(scene&&!scene.closed)scene.postMessage({link,action,value},location.origin)}
@@ -158,8 +198,8 @@ function deliver(){
 
  accessMessage="";
 }
-const md=["heroes.md","coalitions.md","scenario.md","persona.md","style_speech.md","faq.md"];
-const sounds=["background","introduction","fallback-reply"];
+const md=["commands.md","scenario.md","persona.md","style_speech.md","faq.md"];
+const sounds=["background","introduction","молитва","fallback-reply"];
 async function fetchFile(path){
  const r=await fetch("./"+path+(path.startsWith("knowledge/")?"?v="+Date.now():""),{cache:path.startsWith("knowledge/")?"no-store":"default",redirect:"error",signal:AbortSignal.timeout(45000)});
  if(!r.ok||r.headers.get("content-type")?.includes("text/html"))throw Error(path+" · HTTP "+r.status);
@@ -189,11 +229,12 @@ $("entry").onsubmit=e=>{
   $("gateError").textContent="Проверь формат ключа старца.";return
  }
  play();link=crypto.randomUUID();
- const url=new URL("index.html?v=5.1.0#"+link,location.href);
+ const url=new URL("index.html?v=5.2.0#"+link,location.href);
  scene=window.open(url.href,"elder-"+link,"popup=yes,width=1200,height=800");
  if(!scene){$("gateError").textContent="Разреши всплывающие окна и повтори вход.";return}
  try{$("remember").checked=localStorage.getItem(storeName)===key}catch{}
  remember();
+ startStrings();
  accessKey=new File([JSON.stringify({elevenlabs_api_key:key})],"keys.json");
  $("gate").hidden=true;$("panel").hidden=false;cancelAnimationFrame(animation);
  projectSent=false;seen=0;data={};send("hello");void autoLoad();
@@ -212,6 +253,9 @@ function slider(group,key,text,n,min=0,max=100,step=1){
  label.append(text,el,document.createElement("output"));$(group).append(label);setSlider(key,n);
  el.oninput=()=>{lastEdit=Date.now();setSlider(key,+el.value);send("mix",{[key]:+el.value})};
 }
+slider("stringsMix","speaking","Говорит",65);
+slider("stringsMix","thinking","Размышляет",10);
+slider("stringsMix","idle","Молчит",10);
 slider("sound","voice","Голос старца",100);slider("sound","ambient","Основной фон",55);
 for(const [k,l] of [["speed","Скорость движения"],["frequency","Частота смены"],["squint","Частота"],["duration","Длительность"],["intensity","Интенсивность"]])slider(["speed","frequency"].includes(k)?"eyes":"focus",k,l,1,k==="intensity"?0:.25,k==="intensity"?1.5:2,.05);
 function save(file,obj){
