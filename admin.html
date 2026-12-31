@@ -2,7 +2,7 @@
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
-<title>Нейростарец · Панель ведущего · v3 · 5.2.1</title>
+<title>Нейростарец · Панель ведущего · v3 · 5.2.2</title>
 <style>
 :root{color-scheme:dark;font:clamp(13px,1.05vw,17px)/1.4 -apple-system,BlinkMacSystemFont,Arial,sans-serif;background:#020604;color:#edf5eb;--mint:#a1efaf;--line:#345344}
 *{box-sizing:border-box}body{margin:auto;max-width:1850px;padding:0 1.25rem 1rem}
@@ -102,12 +102,12 @@ dialog{width:min(640px,95vw);max-height:90vh;color:inherit}dialog::backdrop{back
 <small id="keyStatus"></small><small id="revision" role="status"></small></div>
 <div class="stat">Микрофон <meter id="meter" min="0" max="1"></meter><span id="mic"></span></div>
 <div class="stat">Интернет<span id="net"></span></div><div class="stat">ElevenLabs<span id="agent"></span></div><div class="stat">Аудио и данные<span id="files"></span></div>
-<div id="message" role="status"></div><div class="row"><button id="check">Проверить связь</button><button id="test">Проверить звук</button></div></section>
+<small id="voiceStatus" role="status"></small><div id="message" role="status"></div><div class="row"><button id="check">Проверить связь</button><button id="test">Проверить звук</button></div></section>
 <section class="chat"><h2>Разговор</h2><div id="history"></div><form id="form"><input type="text" id="question" placeholder="Ввести вопрос" aria-label="Вопрос Старцу" maxlength="1500" required><button id="send" aria-label="Отправить">➤</button></form></section>
 <section id="expense"><h2>Расход за сеанс</h2><div class="stat">Токены<span id="tokens">—</span></div><div class="stat">Кредиты<span id="credits">—</span></div><div class="stat">Стоимость<span id="usd">—</span></div><small id="estimate"></small>
 <details><summary>Подробности</summary><div class="stat">Входные<span id="input"></span></div><div class="stat">Выходные<span id="output"></span></div><div class="stat">Запросы синтеза<span id="tts"></span></div><small>Счётчик токенов относится к диалогу. Отдельный синтез речи оплачивается дополнительно.</small></details></section>
 </article></main>
-<footer><small>Версия v3 · 5.2.1</small><button id="export">Скачать настройки</button><button id="journal">Скачать журнал</button></footer>
+<footer><small>Версия v3 · 5.2.2</small><button id="export">Скачать настройки</button><button id="journal">Скачать журнал</button></footer>
 <dialog id="commands"><h2>Голосовые команды</h2><p>Одна команда в строке. Для интро и молитвы достаточно совпадения части реплики. Изменения действуют до обновления файлов проекта.</p><div id="fields"></div><p id="invalid" role="alert"></p><div class="row"><button id="cancel">Отмена</button><button id="apply" class="primary">Применить</button></div></dialog>
 
 </div>
@@ -229,7 +229,7 @@ $("entry").onsubmit=e=>{
   $("gateError").textContent="Проверь формат ключа старца.";return
  }
  play();link=crypto.randomUUID();
- const url=new URL("index.html?v=5.2.1#"+link,location.href);
+ const url=new URL("index.html?v=5.2.2#"+link,location.href);
  scene=window.open(url.href,"elder-"+link,"popup=yes,width=1200,height=800");
  if(!scene){$("gateError").textContent="Разреши всплывающие окна и повтори вход.";return}
  try{$("remember").checked=localStorage.getItem(storeName)===key}catch{}
@@ -301,7 +301,9 @@ function render(){
  $("start").disabled=reading&&!d.busy||!on||!d.ready||d.busy&&!d.live;
  $("stop").disabled=!on||!d.busy;$("repeat").disabled=!live||!d.repeat;
  $("send").disabled=$("question").disabled=!live;
- $("check").disabled=!on;$("test").disabled=reading&&!d.busy||!on||!d.ready||d.busy;
+ $("check").disabled=!on;$("test").disabled=!on||!d.ready||reading||!!d.busy&&(!d.live||d.voiceBusy||d.voiceTesting);
+ $("test").textContent=d.busy?"Проверить голос":"Проверить фон";
+ $("voiceStatus").textContent=on?"Голос · "+(d.voiceStatus||"Ожидание"):"";
  $("edit").disabled=$("export").disabled=!on||!d.ready;$("journal").disabled=!on;
  $("keyFile").disabled=reading;
  if(on&&Number.isFinite(d.settings?.ambient))volume(d.settings.ambient);

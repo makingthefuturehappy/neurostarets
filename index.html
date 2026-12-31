@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://api.elevenlabs.io wss://api.elevenlabs.io; base-uri 'none'; form-action 'none';">
-<title>Нейростарец · v3 · 5.2.1</title>
+<title>Нейростарец · v3 · 5.2.2</title>
 <style>
 :root{color-scheme:dark;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#000;color:#e5eee4}
 *{box-sizing:border-box}body{margin:0;overflow:hidden} [hidden]{display:none!important}
@@ -62,7 +62,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
 <canvas id="rain" aria-hidden="true"></canvas><div class="art"><div id="ring"></div><img id="portrait" src="images/portrait.png" alt="Нейростарец в очках с длинной бородой и зелёным цифровым нимбом"><canvas id="gaze" width="300" height="100" aria-hidden="true"></canvas><canvas id="facialHair" width="512" height="500" aria-hidden="true" hidden></canvas><div id="halo"><div id="shine"></div><div id="orbit"></div></div></div>
 <div id="veil"></div>
 <div id="ui">
-<header><h1>Нейростарец</h1><div id="build">Версия v3 · 5.2.1</div></header>
+<header><h1>Нейростарец</h1><div id="build">Версия v3 · 5.2.2</div></header>
 <div id="bar">
 <p id="notice" role="alert" hidden></p><p id="warning" role="alert" hidden></p>
 <section id="boot" aria-label="Подготовка разговора">
@@ -545,6 +545,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     if(bg.paused){bg.volume=0;bg.play().catch(()=>{})}
   }
   function stopOutput(s){
+    stopProbe(s);
     if(s.speechJob){s.speechJob.abort();s.speechJob=null;}
     s.cloudAudio=null;s.introPlaying=false;s.introSource=null;s.introVadAt=null;
     s.speechFrames=[];s.speechIndex=0;s.lowBand=0;
@@ -553,12 +554,47 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     s.nodes.clear();s.nextPlayback=s.ctx.currentTime;
     s.replyActive=false;s.generationComplete=false;s.lastAudioAt=-Infinity;s.duckUntil=0;setDucked(s,false);
   }
+  function wakeVoice(s){
+    if(!s||!isCurrent(s)||!["suspended","interrupted"].includes(s.ctx.state))return;
+    void s.ctx.resume().catch(()=>{});
+  }
+  function voiceStatus(s){
+    if(!s)return "Начните сеанс для проверки голоса";
+    if(!mix.voice)return "Громкость голоса 0%";
+    if(s.ctx.state!=="running")return "Звук приостановлен. Нажмите на портрет Старца";
+    if(s.probeSource)return "Проверка голоса · 3 секунды";
+    if(s.paused)return "Сеанс на паузе";
+    if(s.introPlaying)return "Воспроизводится локальная запись";
+    if(s.interrupted)return "Ответ прерван · "+s.interrupted;
+    if(s.textAt!=null&&!s.packets){
+      if(performance.now()-s.textAt<5000)return "Текст получен, жду звук";
+      return s.skipped?"Звуковые пакеты отклонены после перебивания":"Есть текст, аудио от ElevenLabs не поступило";
+    }
+    if(s.packets)return (s.replyActive?"Воспроизведение":"Последний ответ")+" · пакетов: "+s.packets+
+      (s.hasSignal?" · есть сигнал":" · пока тишина")+(s.ducked?" · голос приглушён микрофоном":"");
+    return "Аудиоканал активен";
+  }
+  function stopProbe(s){
+    const src=s.probeSource;if(!src)return;
+    s.probeSource=null;src.onended=null;
+    try{src.stop();src.disconnect()}catch{}
+  }
+  function testVoice(s){
+    wakeVoice(s);
+    if(!s.metadata||s.waiting||s.replyActive||s.thinking||s.speechJob||s.probeSource||s.ctx.state!=="running")return;
+    const src=s.ctx.createBufferSource();
+    src.buffer=library.get("introduction.mp3");src.connect(s.analyser);
+    s.probeSource=src;
+    src.onended=()=>{src.disconnect();if(s.probeSource===src)s.probeSource=null};
+    src.start(0,0,3);
+  }
   function playChunk(s,event){
     if(!s.metadata)return;
     const samples=pcm16Decode(event.audio_base_64);
     if(!samples.length)return;
     const id=event.event_id;
-    if(Number.isFinite(id) && s.interruptedEventId!==null && id<=s.interruptedEventId)return;
+    if(Number.isFinite(id) && s.interruptedEventId!==null && id<=s.interruptedEventId){s.skipped=true;return;}
+    stopProbe(s);
     if(Number.isFinite(id))s.lastAudioEventId=id;
     const now=s.ctx.currentTime;
     if(!s.replyActive){
@@ -577,10 +613,11 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     source.onended=()=>{s.nodes.delete(source);try{source.disconnect();}catch{}};
     scheduleSpeech(s,samples,scheduled,s.outputRate);
     source.start(scheduled);s.lastAudioAt=now;
+    s.packets=(s.packets||0)+1;s.hasSignal ||= samples.some(x=>Math.abs(x)>.001);s.interrupted="";
     diag.receivedAudio++;showState(s.waiting?"В очереди":"Говорит","live",s.waiting?"ElevenLabs ожидает свободную линию.":"Микрофон открыт. Можно перебить старца.");
   }
   function isInputPaused(s){
-    return playingMode(s) || s.paused || !s.metadata || s.waiting;
+    return !!s.probeSource || playingMode(s) || s.paused || !s.metadata || s.waiting;
   }
   function tick(s){
     if(!isCurrent(s))return;
@@ -641,6 +678,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
               if(!s.replyActive&&!s.thinking)s.ignoreCloud=true;
               break;
             }
+            s.packets=0;s.hasSignal=false;s.textAt=null;s.skipped=false;s.interrupted="";
             append("Вы",message);diag.transcriptCount++;lastUserTranscriptTime=performance.now();
             if(s.speechJob)stopOutput(s);
             if(routeCommand(s,message))break;
@@ -662,7 +700,8 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
         }
         case "agent_response":
           if(s.ignoreCloud)break;
-          s.lastSpeech=null;
+          s.textAt=performance.now();
+          if(!s.packets)s.lastSpeech=null;
           lastAgentLine=append("Старец",msg.agent_response_event?.agent_response);
           s.answered=true;if(lastAgentLine)diag.answerCount++;
           break;
@@ -678,6 +717,9 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
           // A delayed cloud turn cancellation must not kill a pending TTS request.
           if(s.speechJob)break;
           const id=msg.interruption_event?.event_id;
+          // Не обрываем более свежий звук из-за запоздалого события.
+          if(Number.isFinite(id)&&Number.isFinite(s.lastAudioEventId)&&id<s.lastAudioEventId)return;
+          if(s.replyActive||s.thinking)s.interrupted="событие ElevenLabs";
           if(Number.isFinite(id))s.interruptedEventId=Math.max(s.interruptedEventId??-Infinity,id);
           stopOutput(s);s.sawPlayback=false;s.currentLabel="listen";finishMode(s);diag.interruptionCount++;s.interruptionUntil=performance.now()+1000;
           showState("Слушает","ready","Старец прерван. Продолжайте говорить.");updateDiag();break;
@@ -751,6 +793,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
       interruptedEventId:null,lastAudioEventId:null,outputGain:ctx.createGain(),ducked:false,duckUntil:0,micLevel:0,thinking:false,answered:false,currentLabel:"listen",thinkingAt:0,lastDiagAt:0,waiting:false,mode:"conversation",faqResult:"Ещё не проверялся"};
     s.outputGain.gain.value=mix.voice/100;session=s;progress(74,"Проверяю микрофон");controls();updateDiag();showState("Подключается","thinking","Разрешите микрофон и дождитесь установки связи.");
     try {
+      ctx.onstatechange=()=>{if(isCurrent(s)&&ctx.state!=="running")wakeVoice(s)};
       await ctx.resume();
       if(!isCurrent(s))return;
       const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,
@@ -828,6 +871,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     if(s.processor)s.processor.onaudioprocess=null;
     if(s.stream)s.stream.getTracks().forEach(t=>t.stop());
     stopOutput(s);for(const n of [s.source,s.processor,s.zeroGain,s.analyser,s.outputGain])try{n?.disconnect();}catch{}
+    s.ctx.onstatechange=null;
     if(s.ctx.state!=="closed")void s.ctx.close().catch(()=>{});
     $("mic").value=0;$("output").value=0;diag.websocket=false;
     showState(isError?"Ошибка":"Остановлен",isError?"error":"ready",isError?"Сеанс завершён. Можно повторить запуск.":message);
@@ -1229,7 +1273,10 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
   const link=globalThis.window?.location?.hash.slice(1);
   const host=/^[a-f0-9-]{36}$/.test(link)&&window.opener;
   let paired=false,hostSeen=0,probe="",checking=false,checkMic="",testAudio=null;
+  for(const name of ["pointerdown","keydown","pageshow","focus"])addEventListener(name,()=>wakeVoice(session));
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)wakeVoice(session)});
   function testSound(){
+    if(session){testVoice(session);return}
     if(!prepared||session)return;
     if(testAudio){testAudio.pause();testAudio=null;notice();return}
     const audio=new Audio(backgroundUrl);testAudio=audio;
@@ -1266,7 +1313,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     const log=changed?run.log.slice(-80).map(({role,line})=>[role,line.textContent]):undefined;
     lastReportRun=run;lastReportCount=run.log.length;lastCorrection=lastAgentLine?.textContent;
     const live=s?.metadata&&!s.waiting&&!s.offlineReply;
-    const data={commandResult:s?.commandResult,faqCount:game?.faq?.length??0,faqResult:s?.faqResult??"Ещё не проверялся",mdStatus,state:$("state").textContent,online:navigator.onLine,live:!!live,busy:!!s,paused:!!s?.paused,
+    const data={voiceStatus:voiceStatus(s),voiceTesting:!!s?.probeSource,voiceBusy:!!(s?.replyActive||s?.thinking||s?.speechJob),commandResult:s?.commandResult,faqCount:game?.faq?.length??0,faqResult:s?.faqResult??"Ещё не проверялся",mdStatus,state:$("state").textContent,online:navigator.onLine,live:!!live,busy:!!s,paused:!!s?.paused,
       musicState:s?.replyActive?"speaking":s?.thinking||s?.speechJob?"thinking":"idle",
       mode:s?.mode||"conversation",ready:prepared,loading,progress:$("percent").textContent,probe,checkMic,
       note:$("notice").textContent||$("warning").textContent||(!prepared?$("bootStatus").textContent:""),
@@ -1346,7 +1393,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     if(action==="stop"&&s)end(s);
     if(!s?.metadata||s.waiting||s.offlineReply)return;
     if(action==="pause"){
-      s.paused=!s.paused;
+      s.paused=!s.paused;if(!s.paused){stopProbe(s);wakeVoice(s)}
       for(const track of s.stream.getAudioTracks())track.enabled=!s.paused;
       if(s.paused){stopOutput(s);s.ignoreCloud=true;s.currentLabel="listen";s.micLevel=0;
         finishMode(s);
