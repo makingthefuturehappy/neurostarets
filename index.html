@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://api.elevenlabs.io wss://api.elevenlabs.io; base-uri 'none'; form-action 'none';">
-<title>Нейростарец · v3 · 5.2.0</title>
+<title>Нейростарец · v3 · 5.2.1</title>
 <style>
 :root{color-scheme:dark;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#000;color:#e5eee4}
 *{box-sizing:border-box}body{margin:0;overflow:hidden} [hidden]{display:none!important}
@@ -62,7 +62,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
 <canvas id="rain" aria-hidden="true"></canvas><div class="art"><div id="ring"></div><img id="portrait" src="images/portrait.png" alt="Нейростарец в очках с длинной бородой и зелёным цифровым нимбом"><canvas id="gaze" width="300" height="100" aria-hidden="true"></canvas><canvas id="facialHair" width="512" height="500" aria-hidden="true" hidden></canvas><div id="halo"><div id="shine"></div><div id="orbit"></div></div></div>
 <div id="veil"></div>
 <div id="ui">
-<header><h1>Нейростарец</h1><div id="build">Версия v3 · 5.2.0</div></header>
+<header><h1>Нейростарец</h1><div id="build">Версия v3 · 5.2.1</div></header>
 <div id="bar">
 <p id="notice" role="alert" hidden></p><p id="warning" role="alert" hidden></p>
 <section id="boot" aria-label="Подготовка разговора">
@@ -318,16 +318,39 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     }finally{clearTimeout(timer)}
   }
   function commandText(raw){
-    return normalize(raw).replace(/(?:^| )пожалуйста(?= |$)/g," ").trim().replace(/ +/g," ")
-      .replace(/^(?:нейро ?)?старец /,"").replace(/ (?:нейро ?)?старец$/,"");
+    return normalize(raw).split(" ").filter(word=>!["пожалуйста","нам","мне","какую","нибудь","вместе","ну","ка"].includes(word))
+      .join(" ").replace(/^(?:нейро ?)?старец /,"").replace(/ (?:нейро ?)?старец$/,"");
+  }
+  function detectCommand(message,commands){
+    const text=normalize(message),phrase=commandText(message);
+    const contains=(s,key)=>(" "+s+" ").includes(" "+key+" ");
+    if(!phrase)return {reason:"Нет команды"};
+    // Не запускаем запись по отрицанию, цитате или вопросу о самой команде.
+    const blocked=["не","нет","отмени","отмена","передумал","зачем","почему","что значит",
+      "что такое","что означает","как","где","чем","когда","обсудим","после","потом","завтра","если",
+      "фраза","фразу","слово","слова","сказал","сказала","сказали","вопрос","объясни","ли"];
+    if(blocked.some(key=>contains(text,key)))return {reason:"Возможное отрицание или обсуждение команды"};
+    for(const mode of ["conversation","prayer","intro"]){
+      for(const entry of commands[mode]){
+        const key=commandText(entry);
+        if(!key)continue;
+        if(phrase===key)return {mode,key};
+        if(mode==="conversation"||!contains(phrase,key))continue;
+        // Короткое «кто ты» не должно перехватывать «кто ты для меня».
+        if(key==="кто ты"&&!phrase.endsWith(" кто ты")&&!contains(phrase,"кто ты такой"))continue;
+        return {mode,key};
+      }
+    }
+    return {reason:"Нет совпадения"};
   }
   function routeCommand(s,message){
     if(!game||!s.metadata||s.waiting)return false;
-    const phrase=commandText(message);
-    for(const mode of ["intro","prayer","conversation"]){
-      if(phrase&&game.commands[mode].some(x=>commandText(x)===phrase))return selectMode(s,mode);
-    }
-    return false;
+    const {mode,key,reason}=detectCommand(message,game.commands);
+    const names={intro:"Интро",prayer:"Молитва",conversation:"Разговор"};
+    s.commandResult=mode?names[mode]+" · «"+key+"»":reason;
+    if(!mode)return false;
+    s.faqResult="FAQ не требовался";
+    return selectMode(s,mode);
   }
   function playingMode(s){return s.introPlaying&&s.mode!=="conversation"}
 
@@ -1243,7 +1266,7 @@ body.managed #ui{display:none}body.managed{cursor:none}</style></head>
     const log=changed?run.log.slice(-80).map(({role,line})=>[role,line.textContent]):undefined;
     lastReportRun=run;lastReportCount=run.log.length;lastCorrection=lastAgentLine?.textContent;
     const live=s?.metadata&&!s.waiting&&!s.offlineReply;
-    const data={faqCount:game?.faq?.length??0,faqResult:s?.faqResult??"Ещё не проверялся",mdStatus,state:$("state").textContent,online:navigator.onLine,live:!!live,busy:!!s,paused:!!s?.paused,
+    const data={commandResult:s?.commandResult,faqCount:game?.faq?.length??0,faqResult:s?.faqResult??"Ещё не проверялся",mdStatus,state:$("state").textContent,online:navigator.onLine,live:!!live,busy:!!s,paused:!!s?.paused,
       musicState:s?.replyActive?"speaking":s?.thinking||s?.speechJob?"thinking":"idle",
       mode:s?.mode||"conversation",ready:prepared,loading,progress:$("percent").textContent,probe,checkMic,
       note:$("notice").textContent||$("warning").textContent||(!prepared?$("bootStatus").textContent:""),
